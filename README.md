@@ -25,6 +25,7 @@ A 3D truck game (three.js). Home menu, Settings, Customise (colours and company 
 - Fuel attendants and depot workers use Quaternius's rigged "Man" model (CC0, https://quaternius.com), via the @netforge/asset-library-files package (`trucks/models/worker.glb`).
 - Brighton seafront (terraces, hotels, shelters, lamps, prom, shingle, Palace of Fun, Marina blocks) is modelled from Brian's own photos of the seafront.
 - Vehicles include the Horizon Tourer coach (passenger trips) and the Dash Express parcel van (invented H&H Express livery, no real brands).
+- The Sherman Tank is a free-drive vehicle: no deliveries, it turns on the spot, crosses fields without slowing, has a tank-style cab (steel panels, 1940s dials, two steering levers) and fires harmless blanks (Fire button or T). The turret follows where you look.
 - Settings > Driving rules > Realistic: crashes, speeding, wrong side and off-road driving bring a police car with sirens and a fine; big crashes bring an ambulance too.
 - Each country has an airport run (for example Gatwick, Heathrow, Schiphol, Geneva, Nice): runway, terminal, tower and planes that take off and land. Airlines and liveries are invented.
 - Drag the view to look all around, in both the cab and outside views; double-tap to look ahead again.
