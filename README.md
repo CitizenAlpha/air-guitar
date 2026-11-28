@@ -26,6 +26,8 @@ A 3D truck game (three.js). Home menu, Settings, Customise (colours and company 
 - Brighton seafront (terraces, hotels, shelters, lamps, prom, shingle, Palace of Fun, Marina blocks) is modelled from Brian's own photos of the seafront.
 - Vehicles include the Horizon Tourer coach (passenger trips) and the Dash Express parcel van (invented H&H Express livery, no real brands).
 - Settings > Driving rules > Realistic: crashes, speeding, wrong side and off-road driving bring a police car with sirens and a fine; big crashes bring an ambulance too.
+- Each country has an airport run (for example Gatwick, Heathrow, Schiphol, Geneva, Nice): runway, terminal, tower and planes that take off and land. Airlines and liveries are invented.
+- Drag the view to look all around, in both the cab and outside views; double-tap to look ahead again.
 - The previous version is kept playable at `/trucks-classic/`.
 
 Hosted with GitHub Pages from `main`, root folder.
