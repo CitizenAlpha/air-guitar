@@ -714,7 +714,10 @@ function buildRigWorker(role,opt={}){const m=skClone(PERSON.scene),g=new THREE.G
           const rib=new THREE.Mesh(new THREE.CylinderGeometry(.004,.004,1,4),dark),mid=new THREE.Vector3(ex/2,(ey+topY-.12)/2,ez/2);rib.position.copy(mid);rib.lookAt(new THREE.Vector3(ex,ey,ez).add(u.position));rib.rotateX(Math.PI/2);rib.scale.y=Math.hypot(ex,ey-(topY-.12),ez);u.add(rib)}
         const sh2=new THREE.Mesh(new THREE.CylinderGeometry(.009,.009,1.0,8),Mt(0x9aa0a6,.3,.8));sh2.position.y=topY-.5;u.add(sh2);const fer=new THREE.Mesh(new THREE.CylinderGeometry(.006,.01,.07,6),dark);fer.position.y=topY+.03;u.add(fer);
         const hook=new THREE.Mesh(new THREE.TorusGeometry(.045,.014,6,14,Math.PI),Mt(0x5a3a22,.6));hook.rotation.z=Math.PI;hook.position.set(.045,topY-1.0,0);u.add(hook);
-        u.position.set(hp.x+.12,top-.62,hp.z+.09);u.rotation.z=-.08;u.rotation.x=-.06;u.traverse(o=>{if(o.isMesh)o.castShadow=true});hb.attach(u)}}
+        /* raise the forearm so the hand grips the shaft at chest height; the pose is re-applied every frame, walking included */
+        const U={sh:new THREE.Object3D(),el:new THREE.Object3D()};U.sh.rotation.set(-.62,0,-.06);U.el.rotation.set(-1.95,0,.2);w.umb=U;rigApply(w.armR.J1,U.sh);rigApply(w.armR.J2,U.el);m.updateMatrixWorld(true);
+        const hw=hand.R.getWorldPosition(new THREE.Vector3()),grip=new THREE.Group();grip.position.copy(hw);u.position.y=-(topY-.86);grip.add(u);
+        /* lean the shaft so the canopy sits over the head rather than over the hand */const dx=hp.x-hw.x,dz=hp.z-.02-hw.z;grip.rotation.set(Math.atan2(dz*.5,.95),0,-Math.atan2(dx*.5,.95));grip.traverse(o=>{if(o.isMesh)o.castShadow=true});hand.R.attach(grip)}}
     else if(OF==='cold'){const c=['#c0392b','#1f3a5f','#f39c12','#ecf0f1','#27ae60','#8e44ad'][Math.floor(Math.random()*6)];
       if(!hatted){const bm=Mt(c,.9),bea=new THREE.Mesh(new THREE.SphereGeometry(.124,18,9,0,6.283,0,Math.PI/2),bm);bea.scale.set(1.02,1.05,1.1);at(bea,0,top-.1,0);const band=new THREE.Mesh(new THREE.CylinderGeometry(.128,.128,.05,18,1,true),bm);band.scale.set(1.02,1,1.1);at(band,0,top-.095,0);const pom=new THREE.Mesh(new THREE.SphereGeometry(.04,10,8),Mt(0xf4f4f4,.95));at(pom,0,top+.03,0)}
       const sc=new THREE.Mesh(new THREE.TorusGeometry(.078,.03,8,18),Mt(c==='#ecf0f1'?'#c0392b':c,.95));sc.rotation.x=Math.PI/2;sc.scale.set(1,1.15,1);at(sc,0,top-.255,.005,hb);const tail=new THREE.Mesh(new THREE.BoxGeometry(.07,.2,.025),sc.material);at(tail,.04,top-.34,.085,hb)}
@@ -727,6 +730,7 @@ function rigTick(dt){for(let i=RIGS.length-1;i>=0;i--){const w=RIGS[i];if(!w.g.p
     const walking=w.mode==='walk'||w.mode==='carry';w.walk.enabled=walking;w.idle.enabled=!walking;
     if(walking)w.walk.time=((w.ph/(2*Math.PI))%1+1)%1*w.walk.getClip().duration;else w.idle.time=(w.idle.time+dt)%w.idle.getClip().duration;w.mixer.update(0);
     if(w.mode!=='walk')for(const A of [w.armL,w.armR])if(!isZero(A.sh)||!isZero(A.el)||w.mode!=='idle'){rigApply(A.J1,A.sh);rigApply(A.J2,A.el)}
+    if(w.umb){rigApply(w.armR.J1,w.umb.sh);rigApply(w.armR.J2,w.umb.el)}
     if(!isZero(w.torso))rigApply(w.jT,w.torso);if(!isZero(w.head))rigApply(w.jH,w.head)}}
 const txc=(t,rx,ry)=>{const c=t.clone();c.repeat.set(rx,ry);c.needsUpdate=true;return c};
 function skyKey(job){if((save.set.weather||'clear')!=='clear')return null;const t=save.set.time;return t}
