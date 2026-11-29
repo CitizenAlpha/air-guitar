@@ -14,7 +14,7 @@ A drum kit you play from across the room with full-body tracking.
 - Hands up for cymbals, low and central (or stamp your foot) for the bass drum.
 - Loop records two bars to jam over. Touch and keyboard (Space F H J K L G ;) also work.
 
-## H & H Europe Trucking Sim (`/trucks/`)
+## H&H Travel Sim (`/trucks/`)
 A 3D truck game (three.js). Home menu, Settings, Customise (colours and company name), Truck garage, then a Europe map to pick a country, truck and job.
 - Drive in cab or outside view; forward, reverse, steering, brake, lights, hazards, parking brake, horn, made-up radio stations.
 - Follow the sat-nav to the green zone, stop, press Release cargo. Earnings are saved in the browser.
@@ -30,6 +30,7 @@ A 3D truck game (three.js). Home menu, Settings, Customise (colours and company 
 - Get out (X, or the Get out button) when stopped: walk with the on-screen joystick or arrow keys, hold RUN (or Shift) to run, and walk back to your vehicle to get in. Fuel station shops are walk-in: buy food at the counter to top up your energy bar. Run out of energy and you faint, pay a small charge and wake at the nearest shop.
 - On an airport run, park, get out and walk in through the terminal entrance: Sky Café (food for energy), a small security lane with a bag scanner and arch, seats, and Gate 1. Board the plane at the gate to fly it yourself: GO/REV (or Shift/Space) for power, joystick (or arrows) to climb and bank. Lift off at about 230 km/h, land gently anywhere, brake with REV, then Leave plane to return to the gate. A hard landing just resets you to the runway.
 - Country roads: each world has up to three roads that leave the main road at a T-junction, wind out through the hills past a named village and rejoin the main road at a second T-junction. The longest is a motorway (two lanes each way, central barrier, faster traffic) with its own blue signs. More traffic on the main road too.
+- People dress for the weather: raincoats with hoods and umbrellas in rain; winter coats, woolly hats and scarves in snow, hail and the cold north; light clothes, sunglasses and sun hats on sunny days in southern countries. Shop staff indoors dress normally.
 - The Sherman Tank is a free-drive vehicle: no deliveries, it turns on the spot, crosses fields without slowing, has a tank-style cab (steel panels, 1940s dials, two steering levers) and fires harmless blanks (Fire button or T). The turret follows where you look.
 - Settings > Driving rules > Realistic: crashes, speeding, wrong side and off-road driving bring a police car with sirens and a fine; big crashes bring an ambulance too.
 - Each country has an airport run (for example Gatwick, Heathrow, Schiphol, Geneva, Nice): runway, terminal, tower and planes that take off and land. Airlines and liveries are invented.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#101a3c">
-<title>H &amp; H Europe Trucking Sim</title>
+<title>H&amp;H Travel Sim</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -206,7 +206,7 @@ body.cine #limitBadge{display:none!important}
     <button id="toPassport">Passport</button>
   </nav>
   <div class="homeinfo">
-    <h1>H &amp; H Europe<br>Trucking Sim</h1>
+    <h1>H&amp;H<br>Travel Sim</h1>
     <p>Pick a country, pick a truck, deliver the goods.</p>
     <div class="bank" id="bank"></div>
   </div>
@@ -665,9 +665,13 @@ function loadPerson(){const L=new GLTFLoader();L.setMeshoptDecoder(MeshoptDecode
       g.setIndex([...a,...b]);g.clearGroups();g.addGroup(0,a.length,0);g.addGroup(a.length,b.length,1)}});
     const clip=n=>gl.animations.find(c=>c.name.endsWith(n));PERSON={scene:gl.scene,walk:clip('Man_Walk'),idle:clip('Man_Idle')};return PERSON}).catch(e=>{console.warn('person',e);return null})}
 const RIGS=[];
-function buildRigWorker(role){const m=skClone(PERSON.scene),g=new THREE.Group();g.add(m);
+function buildRigWorker(role,opt={}){const m=skClone(PERSON.scene),g=new THREE.Group();g.add(m);const OF=opt.indoor?'normal':OUTFIT;
   const r=Math.random(),skinC=['#f1c7a5','#e0ac8a','#c68a62','#8d5a3c','#5c3a24'][Math.floor(r*5)],hairC=['#2a2018','#4a3020','#8a6a3a','#1a1a1a','#6b4a2b'][Math.floor(Math.random()*5)];
   const fuel=role==='fuel',pas=role==='passenger',pick2=a=>a[Math.floor(Math.random()*a.length)],mats={Shirt:new THREE.MeshStandardMaterial({color:pas?pick2(['#c0392b','#2e86c1','#8e44ad','#27ae60','#f39c12','#ecf0f1','#34495e','#e84393','#16a085']):fuel?0x1f8a4c:role==='driver'?new THREE.Color(save.cab||'#d8434b').getHex():0xd8f02a,roughness:.75,emissive:fuel||pas||role==='driver'?0:0x1a2200}),Skin:new THREE.MeshStandardMaterial({color:skinC,roughness:.65}),Pants:new THREE.MeshStandardMaterial({color:pas?pick2(['#2c3e50','#4a5a6a','#7f8c8d','#3d5a80','#5d4037','#1f3a5f']):fuel?0x24282e:0x2c3646,roughness:.85}),Eyes:new THREE.MeshStandardMaterial({color:0x1d1b1a,roughness:.5}),Socks:new THREE.MeshStandardMaterial({color:0x2a2a2a,roughness:.8}),Hair:new THREE.MeshStandardMaterial({color:hairC,roughness:.8})};
+  {const sh=mats.Shirt,pk=a=>new THREE.Color(pick2(a)).getHex();
+    if(OF==='rain'){sh.roughness=.22;sh.metalness=.05;if(pas)sh.color.setHex(pk(['#f4c20d','#1f3a5f','#c0392b','#3d5a3a','#2e86c1','#e84393']));else if(fuel)sh.color.setHex(0x16603a);mats.Pants.color.multiplyScalar(.7)}
+    else if(OF==='cold'){sh.roughness=.55;if(pas)sh.color.setHex(pk(['#1f2a44','#8e1b1b','#222222','#4a5a2a','#5b2a86','#b7410e','#0f5f6f']));else if(fuel)sh.color.setHex(0x0f4f2c);mats.Pants.color.multiplyScalar(.6)}
+    else if(OF==='summer'&&pas){sh.color.setHex(pk(['#ffffff','#f7e6c4','#cfe8f5','#ffd1dc','#d9f2d0','#fff3a0']));mats.Pants.color.setHex(pk(['#e8dcc0','#c9b38a','#7fa3c8','#ffffff']))}}
   if(role==='depot')mats.Shirt.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vBz;').replace('#include <begin_vertex>','#include <begin_vertex>\nvBz=position.z;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vBz;').replace('#include <color_fragment>','#include <color_fragment>\nif((vBz>.17&&vBz<.22)||(vBz>.36&&vBz<.41))diffuseColor.rgb=vec3(.78,.8,.82);')};
   m.traverse(o=>{if(o.isSkinnedMesh){const nm=o.material.name;o.material=nm==='Skin'?[mats.Skin,mats.Pants]:(mats[nm]||o.material);o.castShadow=true;o.frustumCulled=false}});
@@ -686,7 +690,14 @@ function buildRigWorker(role){const m=skClone(PERSON.scene),g=new THREE.Group();
   const hd=bone('Head'),hp=wp(hd),top=bb.max.y,hat=new THREE.Group();hat.position.set(hp.x,top-.075,hp.z+.005);
   const hm=new THREE.MeshStandardMaterial({color:fuel?0x1f8a4c:0xf5a623,roughness:fuel?.8:.35});
   const dome=new THREE.Mesh(new THREE.SphereGeometry(.118,18,9,0,6.283,0,Math.PI/2),hm);dome.scale.set(1,fuel?.85:1.05,1.12);dome.castShadow=true;hat.add(dome);
-  const brim=new THREE.Mesh(fuel?new THREE.CylinderGeometry(.1,.1,.012,18,1,false,-1.1,2.2):new THREE.CylinderGeometry(.14,.14,.012,22),hm);brim.position.set(0,.005,fuel?.09:.015);if(fuel)brim.scale.set(1,1,1.15);hat.add(brim);if(!pas&&role!=='driver')hd.attach(hat);
+  const brim=new THREE.Mesh(fuel?new THREE.CylinderGeometry(.1,.1,.012,18,1,false,-1.1,2.2):new THREE.CylinderGeometry(.14,.14,.012,22),hm);brim.position.set(0,.005,fuel?.09:.015);if(fuel)brim.scale.set(1,1,1.15);hat.add(brim);const hatted=!pas&&role!=='driver';if(hatted)hd.attach(hat);
+  {const Mt=(c,r=.7,mt=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:mt}),at=(o,x,y,z,parent)=>{o.position.set(hp.x+x,y,hp.z+z);o.castShadow=true;(parent||hd).attach(o);return o};
+    if(OF==='rain'){if(!hatted){const hm2=mats.Shirt.clone();hm2.side=THREE.DoubleSide;const hood=new THREE.Mesh(new THREE.SphereGeometry(.135,20,10,Math.PI*.78,Math.PI*1.44,0,Math.PI*.66),hm2);hood.scale.set(1.08,1.1,1.2);at(hood,0,top-.115,-.01)}
+      if(pas&&Math.random()<.6){const u=new THREE.Group(),c=['#1f3a5f','#c0392b','#2e2e2e','#f4c20d','#27ae60'][Math.floor(Math.random()*5)];const can=new THREE.Mesh(new THREE.ConeGeometry(.56,.2,12,1,true),new THREE.MeshStandardMaterial({color:c,roughness:.4,side:THREE.DoubleSide}));can.position.y=.95;u.add(can);const pole=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.95,6),Mt(0x333333,.4,.6));pole.position.y=.47;u.add(pole);u.position.set(hp.x+.16,top-.5,hp.z+.06);u.traverse(o=>{if(o.isMesh)o.castShadow=true});hb.attach(u)}}
+    else if(OF==='cold'){const c=['#c0392b','#1f3a5f','#f39c12','#ecf0f1','#27ae60','#8e44ad'][Math.floor(Math.random()*6)];
+      if(!hatted){const bm=Mt(c,.9),bea=new THREE.Mesh(new THREE.SphereGeometry(.124,18,9,0,6.283,0,Math.PI/2),bm);bea.scale.set(1.02,1.05,1.1);at(bea,0,top-.1,0);const band=new THREE.Mesh(new THREE.CylinderGeometry(.128,.128,.05,18,1,true),bm);band.scale.set(1.02,1,1.1);at(band,0,top-.095,0);const pom=new THREE.Mesh(new THREE.SphereGeometry(.04,10,8),Mt(0xf4f4f4,.95));at(pom,0,top+.03,0)}
+      const sc=new THREE.Mesh(new THREE.TorusGeometry(.078,.03,8,18),Mt(c==='#ecf0f1'?'#c0392b':c,.95));sc.rotation.x=Math.PI/2;sc.scale.set(1,1.15,1);at(sc,0,top-.255,.005,hb);const tail=new THREE.Mesh(new THREE.BoxGeometry(.07,.2,.025),sc.material);at(tail,.04,top-.34,.085,hb)}
+    else if(OF==='summer'&&(pas||role==='driver')){const sg=new THREE.Mesh(new THREE.BoxGeometry(.17,.045,.02),Mt(0x111111,.15,.4));at(sg,0,top-.135,.145);for(const sd of [-1,1]){const arm=new THREE.Mesh(new THREE.BoxGeometry(.012,.012,.14),sg.material);at(arm,sd*.085,top-.13,.08)}if(pas&&Math.random()<.45){const sm=Mt(0xe8d39a,.9),cr=new THREE.Mesh(new THREE.SphereGeometry(.12,16,8,0,6.283,0,Math.PI/2),sm);at(cr,0,top-.08,0);const br=new THREE.Mesh(new THREE.CylinderGeometry(.25,.27,.025,22),sm);br.rotation.x=-.12;at(br,0,top-.085,.01)}}}
   RIGS.push(w);return w}
 const _q=new THREE.Quaternion(),_e=new THREE.Euler();
 function rigApply(j,o){_q.setFromEuler(_e.set(o.rotation.x,o.rotation.y,o.rotation.z));j.b.quaternion.copy(j.Pi).multiply(_q).multiply(j.P).multiply(j.base)}
@@ -1421,7 +1432,7 @@ function buildAirport(W,A,job,time,pretty){const sc=W.scene,night=time==='night'
     /* cafe */
     HB2(1.1,1.1,7,Lm('#6b4a2e',.25),-18,-100.5,.55+fy);HB2(1.2,.06,7.1,Lm('#e8e4dc'),-18,-100.5,1.12+fy);FR(-18,-100.5,7,1.1);HB2(.6,.7,1.6,new THREE.MeshLambertMaterial({color:0xf4e6c8,emissive:0x553d20,transparent:true,opacity:.85}),-16.5,-100.5,1.5+fy);
     {const sg=new THREE.Mesh(new THREE.PlaneGeometry(6,1.2),new THREE.MeshBasicMaterial({side:DS,map:canvasTex(256,52,(c,w,h)=>{c.fillStyle='#7a3b1d';c.fillRect(0,0,w,h);c.fillStyle='#fff3d6';c.font='bold 32px Georgia,serif';c.textAlign='center';c.textBaseline='middle';c.fillText('Sky Café',w/2,h/2+2)})}));sg.rotation.y=S*Math.PI/2;at(sg,-18,-101.6,3.4)}
-    const barista=buildWorker('fuel');barista.g.rotation.y=-S*Math.PI/2+Math.PI;at(barista.g,-18,-101.9,fy);poseWorker(barista,'idle',0);
+    const barista=buildWorker('fuel',{indoor:true});barista.g.rotation.y=-S*Math.PI/2+Math.PI;at(barista.g,-18,-101.9,fy);poseWorker(barista,'idle',0);
     /* seats by the airside windows */
     for(const a0 of [10,18,-12,-24])for(const row of [0,1]){HB2(.55,.45,6,Lm('#2e5fa8',.25),a0,-88.5-row*2.6,.45+fy);HB2(.12,.6,6,Lm('#2e5fa8',.25),a0,-88.2-row*2.6,.9+fy);FR(a0,-88.4-row*2.6,6,.7)}
     /* security: glass barrier across the hall with one lane, a bag scanner and a walk-through arch */
@@ -1430,7 +1441,7 @@ function buildAirport(W,A,job,time,pretty){const sc=W.scene,night=time==='night'
     HB2(6,.9,1.0,Lm('#3c4048',.3),2.6,-96,.45+fy);HB2(2,1.5,1.25,Lm('#c9ccd2',.3),2.6,-96,1.15+fy);HB2(.02,1.0,1.0,Lm('#1c1e22',.1),2.6,-97.01,1.05+fy);FR(2.6,-96,1.1,6);
     for(const a0 of [4.15,6.85])HB2(.35,2.3,.25,Lm('#8d939b',.3),a0,-96,1.15+fy);HB2(.35,.25,2.95,Lm('#8d939b',.3),5.5,-96,2.38+fy);
     {const lamp=HB2(.2,.12,.5,new THREE.MeshBasicMaterial({color:0x2fd27a}),5.5,-96,2.55+fy);W.secLamp=lamp}
-    const guard=buildWorker('depot');guard.g.rotation.y=S*Math.PI/2;at(guard.g,9.0,-95.2,fy);poseWorker(guard,'idle',0);
+    const guard=buildWorker('depot',{indoor:true});guard.g.rotation.y=S*Math.PI/2;at(guard.g,9.0,-95.2,fy);poseWorker(guard,'idle',0);
     {const sg=new THREE.Mesh(new THREE.PlaneGeometry(4,.8),new THREE.MeshBasicMaterial({side:DS,map:canvasTex(256,52,(c,w,h)=>{c.fillStyle='#14306e';c.fillRect(0,0,w,h);c.fillStyle='#fff';c.font='bold 30px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('SECURITY',w/2,h/2+2)})}));sg.rotation.y=-S*Math.PI/2;at(sg,5.5,-96.2,3.4)}
     const bag=HB2(.35,.3,.55,Lm('#7a2e2e',.25),2.6,-98.5,1.05+fy);bag.visible=false;
     /* Gate 1 at the airside wall, by the jet bridge */
@@ -1488,7 +1499,7 @@ function buildRoom(W,cx,cz,th,fy,o){const g=new THREE.Group();g.position.set(cx,
   /* counter and cashier at the back left */
   const cxl=-w/2+2.4,czl=d/2-1.6;B(3.6,1.05,.8,L('#7a5536',.2),cxl,.52,czl-.2);B(3.7,.06,.9,L('#e8e4dc',.2),cxl,1.07,czl-.2);B(.5,.32,.4,L('#5a5f68',.35),cxl+.8,1.26,czl-.2);R(cxl,czl-.2,3.6,.8);
   {const cm=B(.5,.6,.45,L('#6a6e76',.35),cxl-1.1,1.4,czl-.15);cm.rotation.y=.2}
-  const cashier=buildWorker('fuel');cashier.g.position.set(cxl,0,czl+.55);cashier.g.rotation.y=Math.PI;g.add(cashier.g);poseWorker(cashier,'idle',0);
+  const cashier=buildWorker('fuel',{indoor:true});cashier.g.position.set(cxl,0,czl+.55);cashier.g.rotation.y=Math.PI;g.add(cashier.g);poseWorker(cashier,'idle',0);
   /* shelves with stock, fridges along the right wall */
   const stock=canvasTex(256,128,(c,ww,hh)=>{c.fillStyle='#e7e4de';c.fillRect(0,0,ww,hh);const cols=['#d8343c','#ffb020','#2e86c1','#27ae60','#8e44ad','#f39c12','#e84393','#ecf0f1'];for(let r=0;r<3;r++){c.fillStyle='#9a9690';c.fillRect(0,r*42+38,ww,4);for(let x=4;x<ww-10;){const bw=10+Math.random()*16;c.fillStyle=cols[Math.floor(Math.random()*cols.length)];c.fillRect(x,r*42+8+Math.random()*8,bw,30);x+=bw+3}}});
   const shM=new THREE.MeshLambertMaterial({map:stock,emissive:0x333333,emissiveMap:stock});
@@ -1745,6 +1756,7 @@ function buildWorld(cc,job){
   /* sky, fog, light */
   const T={day:{fog:'#c5d8ea',sun:'#fff6e8',si:3.2,hemi:.55,fogN:520,fogF:3400,elev:42,az:150,exp:.85,bloom:.08},sunset:{fog:'#e4a27a',sun:'#ffb36e',si:2.6,hemi:.4,fogN:420,fogF:3000,elev:4,az:200,exp:.78,bloom:.14},night:{fog:'#141b36',sun:'#8fa3dd',si:.35,hemi:.12,fogN:160,fogF:1500,elev:30,az:120,exp:1,bloom:.75}}[time];
   const WX=save.set.weather||'clear';W.WX=WX;
+  OUTFIT=WX==='rain'?'rain':WX==='snow'||WX==='hail'||COLDC.has(cc)?'cold':WX==='clear'&&time==='day'&&WARMC.has(cc)?'summer':'normal';
   if(WX!=='clear'){const snow=WX==='snow';T.fog=time==='night'?'#1a2030':snow?'#d6dbe0':'#8e979f';T.fogN=snow?70:110;T.fogF=snow?950:1300;T.si*=.35;T.hemi*=1.5;T.bloom*=.5}
   W.T=T;renderer.toneMappingExposure=T.exp;
   const PH=photoSky&&SKIES[photoSky.key];
@@ -2091,7 +2103,9 @@ function finishDelivery(){const bonus=G.crashes===0?300:0,bay=G.bayBonus||0,cur=
 function boxTex(cargo){return canvasTex(256,256,(c,w,h)=>{const g=c.createLinearGradient(0,0,w,h);g.addColorStop(0,'#cf9f62');g.addColorStop(1,'#a8773d');c.fillStyle=g;c.fillRect(0,0,w,h);for(let i=0;i<300;i++){c.fillStyle=`rgba(90,60,20,${Math.random()*.08})`;c.fillRect(Math.random()*w,Math.random()*h,2,6)}
   c.fillStyle='rgba(240,225,185,.65)';c.fillRect(w/2-16,0,32,h);c.fillStyle='#fdfdf8';c.fillRect(26,148,204,74);c.fillStyle='#1b1b1b';c.font='bold 24px Arial, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(cargo.toUpperCase().slice(0,16),w/2,174);c.font='bold 15px Arial, sans-serif';c.fillText('H & H HAULAGE · HANDLE WITH CARE',w/2,204);
   c.strokeStyle='#1b1b1b';c.lineWidth=5;for(const x of [44,76]){c.beginPath();c.moveTo(x,120);c.lineTo(x,60);c.moveTo(x-12,74);c.lineTo(x,58);c.lineTo(x+12,74);c.stroke()}c.strokeRect(186,62,38,50);c.beginPath();c.moveTo(186,62);c.lineTo(205,40);c.lineTo(224,62);c.stroke()})}
-function buildWorker(role){if(PERSON)return buildRigWorker(role);const g=new THREE.Group(),skinC=['#f1c7a5','#e0ac8a','#c68a62','#8d5a3c','#5c3a24'][Math.floor(Math.random()*5)],skin=new THREE.MeshStandardMaterial({color:skinC,roughness:.6});
+/* people dress for the weather: raincoats, hoods and umbrellas in rain; puffer coats, woolly hats and scarves in snow, hail and the cold north; light clothes and sunglasses on sunny days in the south. Shop staff indoors dress normally */
+let OUTFIT='normal';const WARMC=new Set(['es','pt','it','gr','hr','me','al','mk','bg','ba','rs','si','fr']),COLDC=new Set(['is','no','fi','ru','by','ee','lv','lt','se']);
+function buildWorker(role,opt){if(PERSON)return buildRigWorker(role,opt);const g=new THREE.Group(),skinC=['#f1c7a5','#e0ac8a','#c68a62','#8d5a3c','#5c3a24'][Math.floor(Math.random()*5)],skin=new THREE.MeshStandardMaterial({color:skinC,roughness:.6});
   const vestT=canvasTex(128,128,(c,w,h)=>{c.fillStyle='#dcef2a';c.fillRect(0,0,w,h);c.fillStyle='#c4c8cc';c.fillRect(0,h*.56,w,h*.09);c.fillRect(0,h*.76,w,h*.09);c.fillRect(w*.16,0,w*.09,h*.56);c.fillRect(w*.75,0,w*.09,h*.56);c.fillStyle='rgba(0,0,0,.25)';c.fillRect(w*.48,0,w*.04,h)}),vest=new THREE.MeshStandardMaterial({map:vestT,roughness:.7});
   const shirt=PLAS(0x2b4a7a,.8),trou=PLAS(0x2c3440,.85),boot=PLAS(0x2a2018,.6),hat=new THREE.MeshStandardMaterial({color:0xf5a623,roughness:.35}),glove=PLAS(0x3a3a3a,.8);
   const cap=(r,l,mat)=>{const m=new THREE.Mesh(new THREE.CapsuleGeometry(r,l,4,12),mat);m.castShadow=true;return m};
@@ -2343,7 +2357,7 @@ function loop(t){
   G.frames++;if(G.frames>30&&G.frames<200){G.ftime+=dt}if(G.frames===200&&!G.downgraded&&G.ftime/170>.042&&save.set.quality==='pretty'){G.downgraded=true;save.set.quality='fast';store();renderer.shadowMap.enabled=false;if(composer){composer.dispose();composer=null}scene.traverse(o=>{if(o.material)o.material.needsUpdate=true});setView(G.view);onResize();toast('Switched to Fast graphics so the game runs smoothly.',3000)}
   raf=requestAnimationFrame(loop);
 }
-window.__hh={get G(){return G},get world(){return world},get cam(){return cam},jobs:cc=>makeJobs(cc),startUnload,offence:(k,s)=>offence(k,s),keys,startGame,show,save:()=>save,tryRelease,radioSet,unloadTick,startRefuel,refuelTick,get radio(){return radio},THREE,LOOK,footTick,toggleFoot,flyTick,startFlight,FOOT,pads};
+window.__hh={get G(){return G},get world(){return world},get cam(){return cam},jobs:cc=>makeJobs(cc),startUnload,offence:(k,s)=>offence(k,s),keys,startGame,show,save:()=>save,tryRelease,radioSet,unloadTick,startRefuel,refuelTick,get radio(){return radio},THREE,LOOK,footTick,toggleFoot,flyTick,startFlight,FOOT,pads,buildWorker,poseWorker};
 show('home');
 </script>
 </body>
