@@ -705,8 +705,15 @@ function buildRigWorker(role,opt={}){const m=skClone(PERSON.scene),g=new THREE.G
   const dome=new THREE.Mesh(new THREE.SphereGeometry(.118,18,9,0,6.283,0,Math.PI/2),hm);dome.scale.set(1,fuel?.85:1.05,1.12);dome.castShadow=true;hat.add(dome);
   const brim=new THREE.Mesh(fuel?new THREE.CylinderGeometry(.1,.1,.012,18,1,false,-1.1,2.2):new THREE.CylinderGeometry(.14,.14,.012,22),hm);brim.position.set(0,.005,fuel?.09:.015);if(fuel)brim.scale.set(1,1,1.15);hat.add(brim);const hatted=!pas&&role!=='driver';if(hatted)hd.attach(hat);
   {const Mt=(c,r=.7,mt=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:mt}),at=(o,x,y,z,parent)=>{o.position.set(hp.x+x,y,hp.z+z);o.castShadow=true;(parent||hd).attach(o);return o};
-    if(OF==='rain'){if(!hatted){const hm2=mats.Shirt.clone();hm2.side=THREE.DoubleSide;const hood=new THREE.Mesh(new THREE.SphereGeometry(.135,20,10,Math.PI*.78,Math.PI*1.44,0,Math.PI*.66),hm2);hood.scale.set(1.08,1.1,1.2);at(hood,0,top-.115,-.01)}
-      if(pas&&Math.random()<.6){/* a proper umbrella: eight-panel dome (some two-tone), ribs and tips, metal shaft, crook handle; held by the torso so it stays over the head */
+    if(OF==='rain'){const umb=pas&&Math.random()<.6;
+      /* a raincoat hood (not for umbrella carriers): soft shell open at the face, a stiffened rim with a slight peak, a drape down to the collar and drawcord toggles */
+      if(!hatted&&!umb){const hm2=new THREE.MeshStandardMaterial({color:mats.Shirt.color,roughness:.28,side:THREE.DoubleSide}),rimM=new THREE.MeshStandardMaterial({color:mats.Shirt.color.clone().multiplyScalar(.75),roughness:.35});
+        const hood=new THREE.Mesh(new THREE.SphereGeometry(.14,24,12,Math.PI*.82,Math.PI*1.36,0,Math.PI*.74),hm2);hood.scale.set(1.08,1.1,1.16);at(hood,0,top-.125,-.022);
+        const rim=new THREE.Mesh(new THREE.TorusGeometry(.118,.016,8,24,Math.PI*1.28),rimM);rim.rotation.z=-Math.PI*.14;rim.scale.set(.92,1.12,1);at(rim,0,top-.13,.098);
+        const peak=new THREE.Mesh(new THREE.SphereGeometry(.09,14,6,0,Math.PI*2,0,Math.PI*.18),rimM);peak.scale.set(1.15,.5,1);peak.rotation.x=1.25;at(peak,0,top-.012,.085);
+        const drape=new THREE.Mesh(new THREE.CylinderGeometry(.1,.15,.15,18,1,true,Math.PI*.32,Math.PI*1.36),hm2);at(drape,0,top-.27,-.012);
+        for(const sd of [-1,1]){const cord=new THREE.Mesh(new THREE.CylinderGeometry(.004,.004,.08,4),Mt(0x222222,.6));at(cord,sd*.045,top-.28,.1);const tg=new THREE.Mesh(new THREE.SphereGeometry(.011,6,5),Mt(0x222222,.5));at(tg,sd*.045,top-.325,.1)}}
+      if(umb){/* a proper umbrella: eight-panel dome (some two-tone), ribs and tips, metal shaft, crook handle; held by the torso so it stays over the head */
         const u=new THREE.Group(),pal=[['#1f2a44','#1f2a44'],['#111111','#111111'],['#b3121f','#b3121f'],['#1f3a5f','#f4f4f4'],['#0f5f3f','#f4f4f4'],['#f4c20d','#1f2a44']][Math.floor(Math.random()*6)];
         const tx=canvasTex(128,16,(c,w,h)=>{for(let k=0;k<8;k++){c.fillStyle=pal[k%2];c.fillRect(k*w/8,0,w/8+1,h)}}),R2=.58,sy=.5,th=1.05,cap=new THREE.Mesh(new THREE.SphereGeometry(R2,8,6,0,6.283,0,th),new THREE.MeshStandardMaterial({map:tx,roughness:.45,side:THREE.DoubleSide}));
         cap.scale.y=sy;const topY=.9;cap.position.y=topY-R2*sy;u.add(cap);const dark=Mt(0x222222,.4,.6);
