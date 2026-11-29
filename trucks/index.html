@@ -1321,17 +1321,19 @@ function buildTunnel(W,TR,R,T,pretty,cc){const N=R.N,ds=R.ds,len=T.len,ext=Math.
   for(let k=0;k<=len;k+=2)for(const l of [-7.3,7.3]){const [x,z]=pt(k,l);addCol(W,x,z,.5)}
   for(let k=-ext;k<=len+ext;k+=Math.round(25/ds)){const [x,z]=pt(k,0);W.noBuild.push([x,z,150])}W.tunnelsAt=(W.tunnelsAt||[]).concat([[...pt(-8,0),...pt(len/2,0)]])}
 /* ---------- side roads with give-way junctions and a signpost ---------- */
-function buildJunction(W,TR,R,J,roadMat,HALF,side,units){const sc=W.scene,P=J.pts,pos=[],uv=[],idx=[],hw=3.6;let acc=0;
-  for(let k=0;k<P.length;k++){const a=P[Math.max(0,k-1)],b=P[Math.min(P.length-1,k+1)],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1,nx=-dz/l,nz=dx/l;if(k)acc+=Math.hypot(P[k][0]-P[k-1][0],P[k][1]-P[k-1][1]);
-    pos.push(P[k][0]+nx*hw,.035,P[k][1]+nz*hw,P[k][0]-nx*hw,.035,P[k][1]-nz*hw);uv.push(.24,acc/24,.76,acc/24)}
-  for(let k=0;k<P.length-1;k++){const a=k*2;idx.push(a,a+2,a+1,a+1,a+2,a+3)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();const m=new THREE.Mesh(g,roadMat);m.receiveShadow=true;sc.add(m);
+let MWMAT=null;function mwMat(){if(MWMAT)return MWMAT;const t=canvasTex(256,256,(c,w,h)=>{c.fillStyle='#3d3f42';c.fillRect(0,0,w,h);for(let i=0;i<2600;i++){c.fillStyle=`rgba(${Math.random()<.5?0:255},${Math.random()<.5?0:255},${Math.random()<.5?0:255},.05)`;c.fillRect(Math.random()*w,Math.random()*h,2,2)}const U=u=>u/15.6*w;c.fillStyle='#eeeeee';for(const u of [.5,15.1])c.fillRect(U(u)-2,0,4,h);c.fillStyle='#9a9c98';c.fillRect(U(7.1),0,U(1.4),h);c.fillStyle='#eeeeee';for(const u of [4.25,11.35])for(let y=0;y<h;y+=64)c.fillRect(U(u)-2,y,4,32);c.fillStyle='#f2c21a';for(const u of [6.95,8.65])c.fillRect(U(u)-1.5,0,3,h)},[1,1]);t.wrapS=THREE.ClampToEdgeWrapping;return MWMAT=new THREE.MeshStandardMaterial({map:t,roughness:.88,side:THREE.DoubleSide})}
+function buildJunction(W,TR,R,J,roadMat,HALF,side,units){const sc=W.scene,P=J.pts,pos=[],uv=[],idx=[],hw=J.mw?7.8:3.6;let acc=0;
+  if(!J.end){for(let k=0;k<P.length;k++){const a=P[Math.max(0,k-1)],b=P[Math.min(P.length-1,k+1)],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1,nx=-dz/l,nz=dx/l;if(k)acc+=Math.hypot(P[k][0]-P[k-1][0],P[k][1]-P[k-1][1]);
+    pos.push(P[k][0]+nx*hw,.035,P[k][1]+nz*hw,P[k][0]-nx*hw,.035,P[k][1]-nz*hw);if(J.mw)uv.push(0,acc/30,1,acc/30);else uv.push(.24,acc/24,.76,acc/24)}
+  for(let k=0;k<P.length-1;k++){const a=k*2;idx.push(a,a+2,a+1,a+1,a+2,a+3)}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();const m=new THREE.Mesh(g,J.mw?mwMat():roadMat);m.receiveShadow=true;sc.add(m);
+    if(J.mw){const bp=[],bi=[];for(let k=0;k<P.length;k++){bp.push(P[k][0],.1,P[k][1],P[k][0],.95,P[k][1])}for(let k=0;k<P.length-1;k++){const a=k*2;bi.push(a,a+2,a+1,a+1,a+2,a+3)}const bg=new THREE.BufferGeometry();bg.setAttribute('position',new THREE.Float32BufferAttribute(bp,3));bg.setIndex(bi);bg.computeVertexNormals();const bm=new THREE.Mesh(bg,new THREE.MeshStandardMaterial({color:0xb8bcc2,metalness:.6,roughness:.35,side:THREE.DoubleSide}));sc.add(bm);for(let k=8;k<P.length-8;k+=4)addCol(W,P[k][0],P[k][1],.35)}}
   const i=J.i,dirx=-R.tz[i]*J.sd,dirz=R.tx[i]*J.sd,wm=new THREE.MeshBasicMaterial({color:0xf2f2f0});
-  for(let k=-3;k<=3;k++){const d=box(.25,.02,.9,wm,0,.06,0,sc);d.position.set(R.x[i]+dirx*(HALF+1.6)+R.tx[i]*k*1.05,.06,R.z[i]+dirz*(HALF+1.6)+R.tz[i]*k*1.05);d.rotation.y=Math.atan2(R.tx[i],R.tz[i])}
+  for(let k=J.mw?-7:-3;k<=(J.mw?7:3);k++){const d=box(.25,.02,.9,wm,0,.06,0,sc);d.position.set(R.x[i]+dirx*(HALF+1.6)+R.tx[i]*k*1.05,.06,R.z[i]+dirz*(HALF+1.6)+R.tz[i]*k*1.05);d.rotation.y=Math.atan2(R.tx[i],R.tz[i])}
   const tri=new THREE.Mesh(new THREE.CircleGeometry(1.1,3),wm);tri.rotation.x=-Math.PI/2;tri.position.set(R.x[i]+dirx*(HALF+5),.06,R.z[i]+dirz*(HALF+5));sc.add(tri);
   const si=(i-55*side*0-50+R.N)%R.N,off=(HALF+3.4)*side,x=R.x[si]-R.tz[si]*off,z=R.z[si]+R.tx[si]*off,arrow=(J.sd===side)?'↗':'↖';
-  const board=new THREE.Mesh(new THREE.PlaneGeometry(4.6,2.3),new THREE.MeshStandardMaterial({map:signTex([['Junction',arrow],[J.name,units==='mph'?'¼ mi':'400 m']],'#1f4fa8'),roughness:.5}));board.position.set(x,3.9,z);board.rotation.y=Math.atan2(-R.tx[si],-R.tz[si]);sc.add(board);
+  const board=new THREE.Mesh(new THREE.PlaneGeometry(4.6,2.3),new THREE.MeshStandardMaterial({map:signTex([['Junction',arrow],[J.name,units==='mph'?'¼ mi':'400 m']],J.mw?'#1f5fb8':'#1f4fa8'),roughness:.5}));board.position.set(x,3.9,z);board.rotation.y=Math.atan2(-R.tx[si],-R.tz[si]);sc.add(board);
   for(const sdd of [-1.9,1.9]){const px=x+Math.cos(board.rotation.y)*sdd,pz=z-Math.sin(board.rotation.y)*sdd;cyl(.07,.07,5,8,ALU(),px,2.5,pz,sc);addCol(W,px,pz,.3)}
-  for(let k=0;k<P.length;k+=2)W.noBuild.push([P[k][0],P[k][1],11]);W.sideEnds=(W.sideEnds||[]).concat([P[P.length-1]])}
+  if(!J.end)for(let k=0;k<P.length;k+=2)W.noBuild.push([P[k][0],P[k][1],J.mw?16:11])}
 /* ---------- fuel stations with an attendant ---------- */
 /* --- airports: an airport job flattens a wide strip of ground near the destination for a runway, taxiway, apron, terminal and tower. Airlines and liveries are invented --- */
 function placeAirport(R,TR,F,destI0,fuelI){const AL=300,B0=-118,B1=122,N=R.N;
@@ -1623,7 +1625,8 @@ function buildBrighton(W,TR,R,F,rng,time){const sc=W.scene,N=R.N,night=time==='n
     const g=new THREE.Group();g.rotation.y=Math.atan2(ux,uz);return{i,ux,uz,sd,g,place:(d,s=0)=>{g.position.set(R.x[i]+ux*d+uz*s,0,R.z[i]+uz*d-ux*s);sc.add(g);return g}}};
   /* footprint check: local rect (x along the road, z out to sea) must stay 10 m from every road point; fit() walks outwards until clear */
   const free=(A,d,x0,x1,z0,z1,m=10)=>{const th=Math.atan2(A.ux,A.uz),c=Math.cos(th),s=Math.sin(th),bx=R.x[A.i]+A.ux*d,bz=R.z[A.i]+A.uz*d,cx=(x0+x1)/2,cz=(z0+z1)/2,rad=Math.hypot(x1-x0,z1-z0)/2+m,wx=bx+cx*c+cz*s,wz=bz-cx*s+cz*c;
-    for(let gx=Math.floor((wx-rad)/40);gx<=Math.floor((wx+rad)/40);gx++)for(let gz=Math.floor((wz-rad)/40);gz<=Math.floor((wz+rad)/40);gz++){const l=R.grid.get(gx+','+gz);if(l)for(const j of l){const dx=R.x[j]-bx,dz=R.z[j]-bz,lx=dx*c-dz*s,lz=dx*s+dz*c;if(lx>x0-m&&lx<x1+m&&lz>z0-m&&lz<z1+m)return false}}return true};
+    for(let gx=Math.floor((wx-rad)/40);gx<=Math.floor((wx+rad)/40);gx++)for(let gz=Math.floor((wz-rad)/40);gz<=Math.floor((wz+rad)/40);gz++){const l=R.grid.get(gx+','+gz);if(l)for(const j of l){const dx=R.x[j]-bx,dz=R.z[j]-bz,lx=dx*c-dz*s,lz=dx*s+dz*c;if(lx>x0-m&&lx<x1+m&&lz>z0-m&&lz<z1+m)return false}}
+    for(let gx=Math.floor((wx-rad)/20);gx<=Math.floor((wx+rad)/20);gx++)for(let gz=Math.floor((wz-rad)/20);gz<=Math.floor((wz+rad)/20);gz++){const l=W.linkGrid&&W.linkGrid.get(gx+','+gz);if(l)for(const p of l){const dx=p[0]-bx,dz=p[1]-bz,lx=dx*c-dz*s,lz=dx*s+dz*c;if(lx>x0-m&&lx<x1+m&&lz>z0-m&&lz<z1+m)return false}}return true};
   const fit=(A,d,dir,x0,x1,z0,z1,lim)=>{for(let k=0;k<90;k++){const dd=d+dir*k*2;if(Math.abs(dd)>lim)break;if(free(A,dd,x0,x1,z0,z1))return dd}return null};
   const white=M('#f4f2ec'),glassM=new THREE.MeshStandardMaterial({color:0x8fb3c8,roughness:.08,metalness:.4,envMapIntensity:1}),turq=M('#2fb4a8'),lab=(txt,bg,fg,w2=512)=>new THREE.MeshBasicMaterial({map:canvasTex(w2,96,(c,w,h)=>{c.fillStyle=bg;c.fillRect(0,0,w,h);c.fillStyle=fg;c.font='bold 52px Arial, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(txt,w/2,h/2+2)}),side:THREE.DoubleSide});
   const sign=(g,txt,x,y,z,w2,h2,bg='#14234f',fg='#fff')=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w2,h2),lab(txt,bg,fg));m.position.set(x,y,z);m.rotation.y=Math.PI;g.add(m);return m};
@@ -1811,12 +1814,26 @@ function buildWorld(cc,job){
   W.fuelI=[];for(const f of [.5,.25,.75]){if(W.fuelI.length>=2)break;const i=Math.floor((f<.6?destI0*f*2:destI0+(N-destI0)*.5))%N;let j=i;for(let t=0;t<30&&!isFree(j,45);t++)j=(j+7)%N;if(isFree(j,45)&&!inSea(j)||isFree(j,45)&&!F.brighton){W.fuelI.push(j);busy.push([j,45])}}
   F.tunnels=[];const nTun=C.riviera&&touches(C.riviera)?3:(C.tunnels||0);
   for(let k=0,t=0;k<nTun&&t<200;t++){const len=Math.round((130+rng()*130)/R.ds),i0=Math.floor(rng()*N),mid=(i0+len/2)%N;if(!isFree(mid,len/2+40))continue;if(nTun===3&&F.sea&&!inSea(mid)&&t<150)continue;F.tunnels.push({i0,i1:(i0+len)%N,len,sea:inSea(mid),out:outAt(mid)});busy.push([mid,len/2+40]);k++}
-  F.junctions=[];F.sidePts=[];const vill=(C.cities||[]).slice().reverse();
-  for(let k=0,t=0;k<3&&t<120;t++){const i=Math.floor(rng()*N);if(!isFree(i,40))continue;let sd=rng()<.5?1:-1;if((F.sea&&inSea(i))||F.lakes.some(L=>cd(L.i,i)<140))sd=-outAt(i);
-    let x=R.x[i]-R.tz[i]*sd*(HALF0+.2),z=R.z[i]+R.tx[i]*sd*(HALF0+.2),hd=Math.atan2(-R.tz[i]*sd,R.tx[i]*sd);const pts=[[x,z]];let ok=true;
-    for(let st=0;st<46;st++){hd+=Math.sin(st*.21+k)*.05;x+=Math.cos(hd)*4;z+=Math.sin(hd)*4;if(st>8){let near=1e9;for(let q=0;q<N;q+=6)near=Math.min(near,Math.hypot(R.x[q]-x,R.z[q]-z));if(near<45){ok=false;break}}pts.push([x,z])}
-    if(!ok||pts.length<30)continue;F.junctions.push({i,sd,pts,name:vill[k%vill.length]||'Village'});for(let q=0;q<pts.length;q+=2)F.sidePts.push(pts[q]);busy.push([i,40]);k++}
-  W.F=F;
+  /* country roads: each leaves the main road at a T-junction, winds out through the hills past a village and rejoins the main road at a second T-junction */
+  F.junctions=[];F.sidePts=[];F.links=[];const vill=(C.cities||[]).slice().reverse();
+  const crs=(P,step)=>{const out=[];for(let s=0;s<P.length-1;s++){const p0=P[Math.max(0,s-1)],p1=P[s],p2=P[s+1],p3=P[Math.min(P.length-1,s+2)],L=Math.hypot(p2[0]-p1[0],p2[1]-p1[1]),n=Math.max(2,Math.ceil(L/step));
+    for(let k=0;k<n;k++){const t=k/n,t2=t*t,t3=t2*t,f=(a,b,c,d)=>.5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t2+(-a+3*b-3*c+d)*t3);out.push([f(p0[0],p1[0],p2[0],p3[0]),f(p0[1],p1[1],p2[1],p3[1])])}}out.push(P[P.length-1]);return out};
+  const nLk=C.iceland?1:F.brighton?2:3;
+  for(let k=0,t=0;k<nLk&&t<220;t++){const i=Math.floor(rng()*N),span=Math.floor(N*(.12+rng()*.14)),j=(i+span)%N,m=(i+Math.floor(span/2))%N,sd=outAt(m);if(!isFree(i,40)||!isFree(j,40))continue;
+    if(F.sea&&(inSea(i)||inSea(j)||inSea(m)))continue;if(F.sea&&[i,j].some(q=>Math.abs(((ang(q)-F.sea.a+3*Math.PI)%(2*Math.PI))-Math.PI)<F.sea.w+(F.brighton?.6:.25)))continue;if(F.lakes.some(L=>cd(L.i,i)<140||cd(L.i,j)<140||cd(L.i,m)<140))continue;
+    const nrm=q=>[-R.tz[q]*sd,R.tx[q]*sd],[ax,az]=nrm(i),[bx,bz]=nrm(j),rM=Math.hypot(R.x[m],R.z[m]),ga=Math.atan2(R.z[m],R.x[m]),out=240+rng()*300;
+    const P=[[R.x[i]+ax*(HALF0+.2),R.z[i]+az*(HALF0+.2)],[R.x[i]+ax*60,R.z[i]+az*60],[R.x[i]+ax*170+R.tx[i]*50,R.z[i]+az*170+R.tz[i]*50],[Math.cos(ga)*(rM+out),Math.sin(ga)*(rM+out)],[R.x[j]+bx*170-R.tx[j]*50,R.z[j]+bz*170-R.tz[j]*50],[R.x[j]+bx*60,R.z[j]+bz*60],[R.x[j]+bx*(HALF0+.2),R.z[j]+bz*(HALF0+.2)]];
+    const pts=crs(P,4);let ok=pts.length>80;
+    for(let q=0;q<pts.length&&ok;q++){const [x,z]=pts[q];if(Math.hypot(x,z)>2900){ok=false;break}
+      if(F.lakes.some(L=>{const dx=x-L.x,dz=z-L.z,c=Math.cos(L.rot),s=Math.sin(L.rot),u=(dx*c+dz*s)/(L.rx+70),v=(-dx*s+dz*c)/(L.rz+70);return u*u+v*v<1})){ok=false;break}
+      if(F.sea&&Math.abs(((Math.atan2(z,x)-F.sea.a+3*Math.PI)%(2*Math.PI))-Math.PI)<F.sea.w+.35){ok=false;break}
+      if(q>16&&q<pts.length-16){for(let r=0;r<N;r+=5)if(Math.hypot(R.x[r]-x,R.z[r]-z)<52){ok=false;break}}
+      if(ok&&q%3===0)for(const Lk of F.links){for(let r=0;r<Lk.pts.length;r+=4)if(Math.hypot(Lk.pts[r][0]-x,Lk.pts[r][1]-z)<70){ok=false;break}if(!ok)break}}
+    if(!ok)continue;const name=vill[k%vill.length]||'Village';F.links.push({pts,i,j,sd,name});F.junctions.push({i,sd,pts,name},{i:j,sd,pts:pts.slice().reverse(),name,end:true});
+    for(let q=0;q<pts.length;q+=2)F.sidePts.push(pts[q]);busy.push([i,40],[j,40]);k++}
+  if(F.links.length&&!C.iceland){const mw=F.links.reduce((a,b)=>b.pts.length>a.pts.length?b:a);mw.mw=true;mw.hw=7.8;mw.code={uk:'M23',de:'A9',fr:'A8',it:'A4',es:'AP-7',nl:'A2',be:'E40',ch:'A1',at:'A10',pl:'A2',ie:'M7',pt:'A2',se:'E4',no:'E6',dk:'E45',cz:'D1',gr:'A1',hr:'A1'}[cc]||'A1';mw.name=mw.code+' Motorway';for(const J of F.junctions)if(J.pts===mw.pts||J.pts[0]===mw.pts[mw.pts.length-1]){J.mw=true;J.name=mw.name}}
+  W.F=F;W.links=F.links;W.linkGrid=new Map();for(const Lk of F.links){let acc=0;Lk.acc=[0];for(let q=1;q<Lk.pts.length;q++){acc+=Math.hypot(Lk.pts[q][0]-Lk.pts[q-1][0],Lk.pts[q][1]-Lk.pts[q-1][1]);Lk.acc.push(acc)}Lk.len=acc;
+    const ex=(Lk.hw||3.6)-3.6;for(const p of Lk.pts){const k=Math.floor(p[0]/20)+','+Math.floor(p[1]/20);if(!W.linkGrid.has(k))W.linkGrid.set(k,[]);W.linkGrid.get(k).push([p[0],p[1],ex])}}
   const TR=makeTerrain(job.seed,AMP,R,MAMP,F);W.TR=TR;
   if(job.airport){F.flat=[];const A=placeAirport(R,TR,F,destI0,W.fuelI);if(A){F.flat.push(A);W.airport=A}}
   /* terrain */
@@ -1937,8 +1954,13 @@ function buildWorld(cc,job){
     if(rng()<.45){const r2=makeHouse(HB,HS,rng,x,TR.H(x,z)-.35,z,fa,night,{stories:HS.st[1]+1,terrace:HS.terrace?4:0});addCol(W,x,z,0,{w:r2.w,d:r2.d,h:fa})}else{const r2=makeTower(HB,HS,rng,x,TR.H(x,z)-.5,z,fa,night,kind);addCol(W,x,z,0,{w:r2.w,d:r2.d,h:fa})}b++}
   /* the wider country: villages out in the hills and mountains, then forests in patches everywhere (conifers higher up), so off-road is not bare */
   {const hitCol=(x,z,r)=>{const gx=Math.floor(x/20),gz=Math.floor(z/20);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const l=W.colliders.get((gx+a)+','+(gz+b));if(l)for(const o of l){const rr=o.rect?Math.max(o.rect.w,o.rect.d)*.6:o.r;if((o.x-x)**2+(o.z-z)**2<(rr+r)**2)return true}}return false};
-    const nv=Math.round((pretty?8:5)*(C.iceland?.5:1));W.villages=[];
-    for(let t=0;t<260&&W.villages.length<nv;t++){const a=rng()*6.283,r=700+rng()*2300,cx=Math.cos(a)*r,cz=Math.sin(a)*r;if(TR.dist(cx,cz)<140||!free(cx,cz,40,200)||W.villages.some(([vx,vz])=>Math.hypot(vx-cx,vz-cz)<500))continue;
+    W.villages=[];for(const Lk of W.links){const P=Lk.pts,mid=Math.floor(P.length*(.4+rng()*.2));let n=0;
+      for(let q=mid-40;q<mid+40;q+=5){const a=P[q],b=P[q+1];if(!a||!b)continue;const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1,nx=-dz/l,nz=dx/l;for(const sd of [-1,1]){if(rng()<.3)continue;const o=19+rng()*7,x=a[0]+nx*o*sd,z=a[1]+nz*o*sd;if(!free(x,z,40,60)||hitCol(x,z,8))continue;
+        const hs=[TR.H(x,z),TR.H(x+6,z+6),TR.H(x-6,z-6)],lo=Math.min(...hs);if(Math.max(...hs)-lo>3||lo<-.3)continue;const fa=Math.atan2(-nx*sd,-nz*sd),r2=makeHouse(HB,HS,rng,x,lo-.2,z,fa,night,{});addCol(W,x,z,0,{w:r2.w,d:r2.d,h:fa});W.noBuild.push([x,z,11]);n++}}
+      if(n){W.villages.push([P[mid][0],P[mid][1]]);const a=P[mid-46]||P[0],b=P[mid-45]||P[1],sg=new THREE.Mesh(new THREE.PlaneGeometry(2.6,1.1),new THREE.MeshStandardMaterial({map:canvasTex(256,108,(c,w,h)=>{c.fillStyle='#fff';c.fillRect(0,0,w,h);c.strokeStyle='#d8343c';c.lineWidth=10;c.strokeRect(5,5,w-10,h-10);c.fillStyle='#111';c.font='bold 40px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(Lk.name,w/2,h/2+2)}),roughness:.6}));
+        const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1,nx=-dz/l*side,nz=dx/l*side,sx=a[0]+nx*5.2,sz=a[1]+nz*5.2;sg.position.set(sx,2.2,sz);sg.rotation.y=Math.atan2(-dx,-dz);scene.add(sg);cyl(.05,.05,2.2,6,ALU(),sx,1.1,sz,scene)}}
+    const nv=Math.round((pretty?6:4)*(C.iceland?.5:1));
+    for(let t=0;t<260&&W.villages.length<nv+W.links.length;t++){const a=rng()*6.283,r=700+rng()*2300,cx=Math.cos(a)*r,cz=Math.sin(a)*r;if(TR.dist(cx,cz)<140||!free(cx,cz,40,200)||W.villages.some(([vx,vz])=>Math.hypot(vx-cx,vz-cz)<500))continue;
       let n=0;const want=6+Math.floor(rng()*9),hs0=[];
       for(let k=0;k<want*5&&n<want;k++){const aa=rng()*6.283,rr=8+rng()*48,x=cx+Math.cos(aa)*rr,z=cz+Math.sin(aa)*rr;if(!free(x,z,40,60)||hitCol(x,z,8))continue;
         const hs=[TR.H(x,z),TR.H(x+7,z+7),TR.H(x-7,z+7),TR.H(x+7,z-7),TR.H(x-7,z-7)],lo=Math.min(...hs);if(Math.max(...hs)-lo>3.6||lo<-.3)continue;
@@ -1962,12 +1984,13 @@ function buildWorld(cc,job){
   /* mountains are now part of the terrain */
   /* lamp posts */
   const nL=Math.floor(N/30),pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.16,9,8),new THREE.MeshStandardMaterial({color:0x8a9098,metalness:.7,roughness:.4}),nL),head=new THREE.InstancedMesh(new THREE.BoxGeometry(.6,.25,1.6),new THREE.MeshBasicMaterial({color:time==='night'?0xfff1b0:0x9aa0a8}),nL);
-  for(let k=0;k<nL;k++){const i=k*30,o=-(HALF+3.6),x=R.x[i]-R.tz[i]*o*side,z=R.z[i]+R.tx[i]*o*side;mtx.compose(v3.set(x,4.5,z),q.identity(),s3.set(1,1,1));pole.setMatrixAt(k,mtx);
+  for(let k=0;k<nL;k++){const i=k*30,o=-(HALF+3.6),x=R.x[i]-R.tz[i]*o*side,z=R.z[i]+R.tx[i]*o*side;if(F.junctions.some(J=>cd(J.i,i)<10)){mtx.makeScale(0,0,0);pole.setMatrixAt(k,mtx);head.setMatrixAt(k,mtx);continue}mtx.compose(v3.set(x,4.5,z),q.identity(),s3.set(1,1,1));pole.setMatrixAt(k,mtx);
     mtx.compose(v3.set(x+R.tz[i]*1.2*side,9,z-R.tx[i]*1.2*side),q,s3.set(1,1,1));head.setMatrixAt(k,mtx);addCol(W,x,z,.4)}
   pole.castShadow=pretty;scene.add(pole,head);
   /* traffic */
   const carCols=['#c83232','#2a6fd6','#f2f2f2','#1a1a1a','#e0a020','#2f8f4f','#7d4ba8','#8c949c'];
-  const ctypes=['hatch','saloon','suv','estate','hatch','van','saloon','suv','bus','hatch','estate','van'];for(let k=0;k<(pretty?12:7);k++){const c=buildCar(carCols[(k*3)%carCols.length],ctypes[k%ctypes.length]);scene.add(c.g);const dir=k%3===0?1:-1;W.cars.push({...c,s:(k/10*N+N*.08)%N,dir,v:(dir>0?17:20)+rng()*4,lane:dir>0?1.9:-1.9,x:0,z:0})}
+  const ctypes=['hatch','saloon','suv','estate','hatch','van','saloon','suv','bus','hatch','estate','van'];W.lcars=[];for(const Lk of W.links){const n=Lk.mw?(pretty?5:4):1;for(const dir of [1,-1])for(let k=0;k<n;k++){const c=buildCar(carCols[Math.floor(rng()*carCols.length)],ctypes[Math.floor(rng()*ctypes.length)]);scene.add(c.g);const lane=Lk.mw?k%2:0;W.lcars.push({...c,Lk,dir,lane,u:Lk.len*((k+.5)/n*.9+.05),v:Lk.mw?(lane?22:28)+rng()*4:13+rng()*4,wait:0,x:0,z:0})}}
+  const nC=pretty?18:11;for(let k=0;k<nC;k++){const c=buildCar(carCols[(k*3)%carCols.length],ctypes[k%ctypes.length]);scene.add(c.g);const dir=k%3===0?1:-1;W.cars.push({...c,s:(k/nC*N+N*.05)%N,dir,v:(dir>0?17:20)+rng()*4,lane:dir>0?1.9:-1.9,x:0,z:0})}
   return W;
 }
 function addCol(W,x,z,r,rect){const k=Math.floor(x/20)+','+Math.floor(z/20);const o={x,z,r,rect};if(rect){for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){const kk=(Math.floor(x/20)+a)+','+(Math.floor(z/20)+b);if(!W.colliders.has(kk))W.colliders.set(kk,[]);W.colliders.get(kk).push(o)}return}if(!W.colliders.has(k))W.colliders.set(k,[]);W.colliders.get(k).push(o)}
@@ -2127,6 +2150,7 @@ function pen(x,z,h,mark){const R=1.3,pts=[[x+Math.sin(h)*G.truck.len,z+Math.cos(
       if(o.rect){const dx=qx-o.x,dz=qz-o.z,c=Math.cos(o.rect.h),s=Math.sin(o.rect.h),lx=dx*c-dz*s,lz=dx*s+dz*c,ox=o.rect.w/2+R-Math.abs(lx),oz=o.rect.d/2+R-Math.abs(lz);if(ox>0&&oz>0)p+=Math.min(ox,oz)}
       else{const d=o.r+R-Math.hypot(qx-o.x,qz-o.z);if(d>0)p+=d}}}
     for(const c of world.cars){if(c.ghost)continue;const d=2.6-Math.hypot(c.x-qx,c.z-qz);if(d>0){p+=d;if(mark){c.stop=1.5;penCar=c}}}
+    for(const c of world.lcars||[]){if(!c.g.visible)continue;const d=2.6-Math.hypot(c.x-qx,c.z-qz);if(d>0)p+=d}
     if(world.F&&(world.F.sea||world.F.lakes.length)){const wh=world.TR.H(qx,qz);if(wh<-1.2)p+=(-1.2-wh)*3}}
   return p}
 
@@ -2168,7 +2192,7 @@ function respTick(dt){const R=world.R,N=R.N;for(const r of world.resp){r.t+=dt;r
     if(r.siren){const dist=Math.hypot(p.x-G.x,p.z-G.z);r.siren.g.gain.value=.16*clamp(30/Math.max(dist,1),0,1)}
     if(r.state==='leave'&&r.t>14){r.done=true}}
   for(const r of world.resp)if(r.done){if(r.siren)r.siren.stop();scene.remove(r.g)}world.resp=world.resp.filter(r=>!r.done)}
-function rulesTick(dt,kmh,dRoad,offroad){if(!rulesOn()||G.cine||G.refuel)return;const rv=G.rv,lim=G.spec.limit||90;
+function rulesTick(dt,kmh,dRoad,offroad){if(!rulesOn()||G.cine||G.refuel||G.onLink)return;const rv=G.rv,lim=G.spec.limit||90;
   if(G.sx===undefined){G.sx=G.x;G.sz=G.z}
   rv.spd=kmh>lim+5?rv.spd+dt:Math.max(0,rv.spd-dt*2);if(rv.spd>3){rv.spd=0;offence('speed',kmh)}
   const lat=lateral(world.R,G.x,G.z,G.idx),wrong=lat*world.side*truckDir()<-1&&kmh>15&&!offroad;rv.wrong=wrong?rv.wrong+dt:Math.max(0,rv.wrong-dt);if(rv.wrong>6){rv.wrong=0;offence('wrong',kmh)}
@@ -2176,10 +2200,18 @@ function rulesTick(dt,kmh,dRoad,offroad){if(!rulesOn()||G.cine||G.refuel)return;
   const off=dRoad>11&&kmh>12&&!nearBase&&G.spec.rigid!=='tank'&&G.spec.rigid!=='jeep';rv.off=off?rv.off+dt:Math.max(0,rv.off-dt);if(rv.off>4){rv.off=0;offence('off',kmh)}}
 function stopResponders(){if(world&&world.resp)for(const r of world.resp)if(r.siren)r.siren.stop()}
 function recover(){const R=world.R,i=G.idx,lane=world.side*1.9;G.x=R.x[i]-R.tz[i]*lane;G.z=R.z[i]+R.tx[i]*lane;G.h=G.th=Math.atan2(R.tx[i],R.tz[i]);G.v=0;G.steer=0;G.stuckT=0;G.y=0;place.init=false;sfx('hiss');toast('Stuck? The recovery truck has put you back on the road.',3000)}
+function linkDist(x,z){const g=world.linkGrid;if(!g||!g.size)return 99;const gx=Math.floor(x/20),gz=Math.floor(z/20);let b=99;for(let a=-1;a<=1;a++)for(let c=-1;c<=1;c++){const l=g.get((gx+a)+','+(gz+c));if(l)for(const p of l){const d=Math.hypot(p[0]-x,p[1]-z)-p[2];if(d<b)b=d}}return b}
+function linkPos(Lk,u){const A=Lk.acc,P=Lk.pts;let lo=0,hi=A.length-1;u=clamp(u,0,Lk.len);while(hi-lo>1){const m=(lo+hi)>>1;if(A[m]<=u)lo=m;else hi=m}const f=(u-A[lo])/((A[hi]-A[lo])||1),a=P[lo],b=P[hi];return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,b[0]-a[0],b[1]-a[1]]}
+function linkTraffic(dt){for(const c of world.lcars||[]){const Lk=c.Lk;let v=c.v;const [px,pz]=linkPos(Lk,c.u),me=G.foot||{x:G.x,z:G.z},ahead=c.u+c.dir*12,[ax,az]=linkPos(Lk,ahead);
+    if(Math.hypot(ax-me.x,az-me.z)<8||Math.hypot(ax-G.x,az-G.z)<9)v=0;for(const o of world.lcars){if(o===c||o.Lk!==Lk||o.dir!==c.dir||o.lane!==c.lane||!o.g.visible)continue;const gap=(o.u-c.u)*c.dir;if(gap>0&&gap<16)v=Math.min(v,o.v*(gap<9?0:1))}
+    if(c.wait>0){c.wait-=dt;v=0;if(c.wait<=0){c.u=c.dir>0?0:Lk.len;c.g.visible=true}}
+    else{c.u+=c.dir*v*dt;if(c.u>Lk.len||c.u<0){if(Math.hypot(px-me.x,pz-me.z)>160){c.g.visible=false;c.wait=4+Math.random()*6}else{c.u=clamp(c.u,0,Lk.len)}}}
+    const [x,z,tx,tz]=linkPos(Lk,c.u),l=Math.hypot(tx,tz)||1,o=(Lk.mw?(c.lane?5.75:2.45):1.8)*world.side*c.dir;c.x=x-tz/l*o;c.z=z+tx/l*o;c.g.position.set(c.x,0,c.z);c.g.rotation.y=Math.atan2(tx,tz)+(c.dir<0?Math.PI:0);
+    const night=save.set.time!=='day';c.hl.emissive.setHex(night?0xfff1c0:0x222018)}}
 function update(dt){
   const S=G.spec,R=world.R,ft=!!G.foot,fwd=!ft&&(keys.fwd||pads.fwd),rev=!ft&&(keys.rev||pads.rev),brake=keys.brake,steerIn=ft?0:(keys.left||pads.left?1:0)-(keys.right||pads.right?1:0);
   if(G.fuel===undefined)G.fuel=.3+Math.random()*.14;const top=(G.fuel<=0?15:S.top)/3.6,acc=2.3*S.acc*(G.attached?1:1.35);let v=G.v;
-  const [idx,dRoad]=nearestIdx(R,G.x,G.z,G.idx);G.idx=idx;const offroad=dRoad>7.5,rough=S.rigid==='tank'||S.rigid==='jeep';G.offroad=offroad;
+  const [idx,dRoad]=nearestIdx(R,G.x,G.z,G.idx);G.idx=idx;const dLink=linkDist(G.x,G.z);G.onLink=dRoad>7.5&&dLink<5;const offroad=dRoad>7.5&&dLink>5,rough=S.rigid==='tank'||S.rigid==='jeep';G.offroad=offroad;
   if(G.park){v=Math.abs(v)<.3?0:v-Math.sign(v)*10*dt;if((fwd||rev)&&performance.now()-G.parkWarned>3500){G.parkWarned=performance.now();toast('The parking brake is on! Press P or the Park brake switch.')}}
   else if(fwd){if(v<-.2)v+=9*dt;else v+=acc*Math.max(0,1-(v/top)**2)*dt}
   else if(rev){if(v>.3)v-=7*dt;else v=Math.max(v-1.4*dt,-16/3.6)}
@@ -2225,7 +2257,7 @@ function update(dt){
     c.s=(c.s+c.dir*cv*dt/R.ds+R.N)%R.N;const i=Math.floor(c.s),j=(i+1)%R.N,f=c.s-i,tx=lerp(R.tx[i],R.tx[j],f),tz=lerp(R.tz[i],R.tz[j],f),lane=cLane*(1+(c.pull||0)*(5.3/1.9-1));
     c.x=lerp(R.x[i],R.x[j],f)-tz*lane;c.z=lerp(R.z[i],R.z[j],f)+tx*lane;c.g.position.set(c.x,0,c.z);c.g.rotation.y=Math.atan2(tx,tz)+(c.dir<0?Math.PI:0);
     const night=save.set.time!=='day';c.hl.emissive.setHex(night?0xfff1c0:0x222018)}
-  for(const s of world.spinners)s.rotation.z+=dt*.6;for(const f of world.anims)f(dt);unloadTick(dt);refuelTick(dt);respTick(dt);rulesTick(dt,Math.abs(v)*3.6,dRoad,offroad);
+  linkTraffic(dt);for(const s of world.spinners)s.rotation.z+=dt*.6;for(const f of world.anims)f(dt);unloadTick(dt);refuelTick(dt);respTick(dt);rulesTick(dt,Math.abs(v)*3.6,dRoad,offroad);
   for(const c of world.crates){if(c.m.position.y>.55||c.vy>0){c.vy-=9.8*dt;c.m.position.x+=c.vx*dt;c.m.position.z+=c.vz*dt;c.m.position.y=Math.max(.55,c.m.position.y+c.vy*dt);c.m.rotation.x+=c.rs*dt;if(c.m.position.y<=.55){c.vy=0;c.vx*=.3;c.vz*=.3}}}
 }
 function lateral(R,x,z,i){return(x-R.x[i])*(-R.tz[i])+(z-R.z[i])*R.tx[i]}
@@ -2258,7 +2290,7 @@ function drawMini(){
   const c=$('mini'),x=c.getContext('2d'),dpr=c.width/parseFloat(c.style.width||c.width),w=c.width/dpr,h=c.height/dpr,R=world.R,sc=.32,ch=Math.cos(G.h),sh=Math.sin(G.h);
   x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,w,h);x.fillStyle='rgba(6,12,30,.26)';x.fillRect(0,0,w,h);
   const cx=w/2,cy=h*.66,T=(px,pz)=>{const dx=px-G.x,dz=pz-G.z,f=dx*sh+dz*ch,l=dx*ch-dz*sh;return[cx-l*sc,cy-f*sc]};
-  x.lineCap=x.lineJoin='round';x.strokeStyle='rgba(205,218,245,.5)';x.lineWidth=6;x.beginPath();for(let i=0;i<=R.N;i+=3){const j=i%R.N,[a,b]=T(R.x[j],R.z[j]);i?x.lineTo(a,b):x.moveTo(a,b)}x.stroke();
+  x.lineCap=x.lineJoin='round';x.strokeStyle='rgba(205,218,245,.38)';x.lineWidth=4;for(const Lk of world.links||[]){x.beginPath();for(let q=0;q<Lk.pts.length;q+=3){const [a,b]=T(Lk.pts[q][0],Lk.pts[q][1]);q?x.lineTo(a,b):x.moveTo(a,b)}x.stroke()}x.strokeStyle='rgba(205,218,245,.5)';x.lineWidth=6;x.beginPath();for(let i=0;i<=R.N;i+=3){const j=i%R.N,[a,b]=T(R.x[j],R.z[j]);i?x.lineTo(a,b):x.moveTo(a,b)}x.stroke();
   if(!G.delivered&&!G.job.free){let n=(world.destI-G.idx+R.N)%R.N;x.beginPath();for(let k=0;k<=n;k+=2){const j=(G.idx+k)%R.N,[a,b]=T(R.x[j],R.z[j]);k?x.lineTo(a,b):x.moveTo(a,b)}x.strokeStyle='rgba(0,0,0,.45)';x.lineWidth=9;x.stroke();x.strokeStyle='#ffb020';x.lineWidth=5;x.stroke();
     const [dx,dy]=T(world.dest.x,world.dest.z);x.fillStyle='#2fd27a';x.beginPath();x.arc(clamp(dx,8,w-8),clamp(dy,8,h-8),7,0,6.283);x.fill();x.fillStyle='#06301a';x.font='800 9px Nunito,sans-serif';x.textAlign='center';x.fillText('GO',clamp(dx,8,w-8),clamp(dy,8,h-8)+3)
     const left=(n*R.ds)/1000;const el=document.getElementById('distLeft');if(el)el.textContent=save.set.units==='mph'?`${(left*.621).toFixed(1)} miles to ${G.job.to}`:`${left.toFixed(1)} km to ${G.job.to}`}
