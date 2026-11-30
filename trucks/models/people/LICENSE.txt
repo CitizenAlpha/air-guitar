@@ -1,0 +1,5 @@
+People models: Ultimate Modular Men Pack and Ultimate Modular Women Pack (February 2022) by Quaternius
+https://quaternius.com/packs/ultimatemodularcharacters.html
+https://quaternius.com/packs/ultimatemodularwomen.html
+License: CC0 1.0 Universal (public domain dedication). https://creativecommons.org/publicdomain/zero/1.0/
+Converted to compressed glTF (meshopt), unused animations removed.
