@@ -663,65 +663,85 @@ function loadPerson(){const L=new GLTFLoader();L.setMeshoptDecoder(MeshoptDecode
     gl.scene.traverse(o=>{if(o.isSkinnedMesh&&o.material.name==='Skin'){const g=o.geometry,P=g.attributes.position,I=g.index,n=I?I.count:P.count,a=[],b=[];
       for(let t=0;t<n;t+=3){let leg=true,cx=0;for(let k=0;k<3;k++){const v=I?I.getX(t+k):t+k,z=P.getZ(v);cx+=P.getX(v)/3;if(z>-.27||z<-.87)leg=false}if(Math.abs(cx)>.3)leg=false;(leg?b:a).push(...[0,1,2].map(k=>I?I.getX(t+k):t+k))}
       g.setIndex([...a,...b]);g.clearGroups();g.addGroup(0,a.length,0);g.addGroup(a.length,b.length,1)}});
-    const clip=n=>gl.animations.find(c=>c.name.endsWith(n));PERSON={scene:gl.scene,walk:clip('Man_Walk'),idle:clip('Man_Idle')};return PERSON}).catch(e=>{console.warn('person',e);return null})}
+    const clip=n=>gl.animations.find(c=>c.name.endsWith(n));PERSON={scene:gl.scene,walk:clip('Man_Walk'),idle:clip('Man_Idle')};
+    return PERSON}).catch(e=>{console.warn('person',e);return null})}
 const RIGS=[];
-function buildRigWorker(role,opt={}){const m=skClone(PERSON.scene),g=new THREE.Group();g.add(m);const OF=opt.indoor?'normal':OUTFIT;
-  const r=Math.random(),skinC=['#f1c7a5','#e0ac8a','#c68a62','#8d5a3c','#5c3a24'][Math.floor(r*5)],hairC=['#2a2018','#4a3020','#8a6a3a','#1a1a1a','#6b4a2b'][Math.floor(Math.random()*5)];
-  const fuel=role==='fuel',pas=role==='passenger',pick2=a=>a[Math.floor(Math.random()*a.length)],mats={Shirt:new THREE.MeshStandardMaterial({color:pas?pick2(['#c0392b','#2e86c1','#8e44ad','#27ae60','#f39c12','#ecf0f1','#34495e','#e84393','#16a085']):fuel?0x1f8a4c:role==='driver'?new THREE.Color(save.cab||'#d8434b').getHex():0xd8f02a,roughness:.75,emissive:fuel||pas||role==='driver'?0:0x1a2200}),Skin:new THREE.MeshStandardMaterial({color:skinC,roughness:.65}),Pants:new THREE.MeshStandardMaterial({color:pas?pick2(['#2c3e50','#4a5a6a','#7f8c8d','#3d5a80','#5d4037','#1f3a5f']):fuel?0x24282e:0x2c3646,roughness:.85}),Eyes:new THREE.MeshStandardMaterial({color:0x1d1b1a,roughness:.5}),Socks:new THREE.MeshStandardMaterial({color:0x2a2a2a,roughness:.8}),Hair:new THREE.MeshStandardMaterial({color:hairC,roughness:.8})};
+/* the rigged body (Quaternius "Man", z-up rest pose): rest-pose regions for the clothing shader and head size for hats.
+   Women use the same body, a little shorter, with long hair, a ponytail or a bun, and some in skirts or dresses */
+const BODY={
+  M:{h:1.78,hs:1,hand:'Palm',puffK:1,sleeve:'b.z>.3&&abs(b.x)>.26&&abs(b.x)<.8',glove:'b.z>.3&&abs(b.x)>=.8',skirt:'b.z>-.24',hem:'b.z<-.2',legs:'false',
+    zip:'abs(b.x)<.009&&b.y>0.',pock:'abs(abs(b.x)-.13)<.075&&b.z>-.16&&b.z<-.02&&b.y>0.&&(abs(abs(b.x)-.13)>.065||abs(b.z+.02)<.01)',quilt:'step(fract(b.z/.085),.09)',
+    hiv:'(b.z>.17&&b.z<.22)||(b.z>.36&&b.z<.41)',hivS:'abs(b.x)>.45&&abs(b.x)<.5',face:.145}};
+function buildRigWorker(role,opt={}){const fuel=role==='fuel',pas=role==='passenger',depot=role==='depot',fem=role!=='driver'&&Math.random()<.5,PS=PERSON,B=BODY.M;
+  const m=skClone(PS.scene),g=new THREE.Group();g.add(m);const OF=opt.indoor?'normal':OUTFIT;
+  const r=Math.random(),skinC=['#f1c7a5','#e0ac8a','#c68a62','#8d5a3c','#5c3a24'][Math.floor(r*5)],hairC=['#2a2018','#4a3020','#8a6a3a','#1a1a1a','#6b4a2b','#c9a25a','#9a3a1a'][Math.floor(Math.random()*(fem?7:5))];
+  const pick2=a=>a[Math.floor(Math.random()*a.length)],mats={Shirt:new THREE.MeshStandardMaterial({color:pas?pick2(['#c0392b','#2e86c1','#8e44ad','#27ae60','#f39c12','#ecf0f1','#34495e','#e84393','#16a085']):fuel?0x1f8a4c:role==='driver'?new THREE.Color(save.cab||'#d8434b').getHex():0xd8f02a,roughness:.75,emissive:fuel||pas||role==='driver'?0:0x1a2200}),Skin:new THREE.MeshStandardMaterial({color:skinC,roughness:.65}),Pants:new THREE.MeshStandardMaterial({color:pas?pick2(['#2c3e50','#4a5a6a','#7f8c8d','#3d5a80','#5d4037','#1f3a5f']):fuel?0x24282e:0x2c3646,roughness:.85}),Eyes:new THREE.MeshStandardMaterial({color:0x1d1b1a,roughness:.5}),Socks:new THREE.MeshStandardMaterial({color:0x2a2a2a,roughness:.8}),Hair:new THREE.MeshStandardMaterial({color:hairC,roughness:.8}),Belt:new THREE.MeshStandardMaterial({color:0x2a2420,roughness:.6})};
   {const sh=mats.Shirt,pk=a=>new THREE.Color(pick2(a)).getHex();
     if(OF==='rain'){sh.roughness=.22;sh.metalness=.05;if(pas)sh.color.setHex(pk(['#f4c20d','#1f3a5f','#c0392b','#3d5a3a','#2e86c1','#e84393']));else if(fuel)sh.color.setHex(0x16603a);mats.Pants.color.multiplyScalar(.7)}
     else if(OF==='cold'){sh.roughness=.55;if(pas)sh.color.setHex(pk(['#1f2a44','#8e1b1b','#222222','#4a5a2a','#5b2a86','#b7410e','#0f5f6f']));else if(fuel)sh.color.setHex(0x0f4f2c);mats.Pants.color.multiplyScalar(.6)}
     else if(OF==='summer'&&pas){sh.color.setHex(pk(['#ffffff','#f7e6c4','#cfe8f5','#ffd1dc','#d9f2d0','#fff3a0']));mats.Pants.color.setHex(pk(['#e8dcc0','#c9b38a','#7fa3c8','#ffffff']))}}
-  /* coats for rain and cold. The model only has a T-shirt, so the coat is drawn by shader on the model's own rest-pose positions:
-     the shirt, the bare arms (sleeves) and the hips and upper thighs (coat skirt) take the coat colour, are pushed out a little for bulk,
-     and get a zip, pockets, a hem band and, for padded coats, quilting lines. Gloves in the cold */
-  const coat=OF==='cold'||OF==='rain',padded=OF==='cold',puff=padded?.055:.035;
-  if(coat){const cc=mats.Shirt.color.clone(),gl=new THREE.Color(0x1d1f24),hiv=role==='depot';
-    const det=`float qd=${padded?'step(fract(vBp.z/.085),.09)*.35':'0.'};float zp=(abs(vBp.x)<.009&&vBp.y>0.)?.45:0.;float pk=(abs(abs(vBp.x)-.13)<.075&&vBp.z>-.16&&vBp.z<-.02&&vBp.y>0.&&(abs(abs(vBp.x)-.13)>.065||abs(vBp.z+.02)<.01))?.3:0.;`;
-    const add=(mat,kind)=>{mat.customProgramCacheKey=()=>kind+'-'+OF+(hiv?'-h':'');mat.onBeforeCompile=sh=>{sh.uniforms.uC={value:cc};sh.uniforms.uG={value:gl};
-      const reg=kind==='shirt'?'1.':kind==='skin'?'((vBp.z>.3&&abs(vBp.x)>.26&&abs(vBp.x)<.8)?1.:0.)':'(vBp.z>-.24?1.:0.)';
-      sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vBp;').replace('#include <begin_vertex>',`#include <begin_vertex>\nvBp=position;{vec3 b=position;float r=${reg.replace(/vBp/g,'b')};transformed+=objectNormal*${puff.toFixed(3)}*r;}`);
-      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vBp;uniform vec3 uC;uniform vec3 uG;')
-        .replace('#include <color_fragment>',`#include <color_fragment>\nfloat rg=${reg};if(rg>.5){${det}vec3 c=uC*(1.-max(max(qd,zp),pk));${kind==='pants'?'if(vBp.z<-.2)c*=.75;':''}${hiv&&kind!=='pants'?'if((vBp.z>.17&&vBp.z<.22)||(vBp.z>.36&&vBp.z<.41)||(abs(vBp.x)>.45&&abs(vBp.x)<.5))c=vec3(.78,.8,.82);':''}diffuseColor.rgb=c;}${padded&&kind==='skin'?'if(vBp.z>.3&&abs(vBp.x)>=.8)diffuseColor.rgb=uG;':''}`)
-        .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\nif(${reg}>.5)roughnessFactor=${OF==='rain'?'.22':'.6'};`)}};
-    add(mats.Shirt,'shirt');add(mats.Skin,'skin');add(mats.Pants,'pants')}
-  else if(role==='depot'){mats.Shirt.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vBz;').replace('#include <begin_vertex>','#include <begin_vertex>\nvBz=position.z;');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vBz;').replace('#include <color_fragment>','#include <color_fragment>\nif((vBz>.17&&vBz<.22)||(vBz>.36&&vBz<.41))diffuseColor.rgb=vec3(.78,.8,.82);')}}
+  /* clothing by shader on the rest pose: coats in rain and cold (sleeves, bulk, coat to mid-thigh, zip, pockets, hem, quilting, gloves);
+     women's bare legs get trousers in coats and on workers; depot hi-vis stripes */
+  const coat=OF==='cold'||OF==='rain',padded=OF==='cold',puff=(padded?.055:.035)*B.puffK,legsOn=false;
+  {const cc=mats.Shirt.color.clone(),gl=new THREE.Color(0x1d1f24),tr=mats.Pants.color.clone().multiplyScalar(fem&&!coat?1:.85),hiv=depot;
+    const add=(mat,kind)=>{const reg=coat?(kind==='shirt'||kind==='belt'?'true':kind==='skin'?`(${B.sleeve})`:`(${B.skirt})`):'false';if(!coat&&!hiv&&!(kind==='skin'&&legsOn))return;
+      mat.customProgramCacheKey=()=>[kind,OF,hiv,fem,legsOn].join('-');mat.onBeforeCompile=sh=>{sh.uniforms.uC={value:cc};sh.uniforms.uG={value:gl};sh.uniforms.uT={value:tr};
+      sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vBp;').replace('#include <begin_vertex>',`#include <begin_vertex>\nvBp=position;{vec3 b=position;if(${reg})transformed+=objectNormal*${puff.toFixed(3)};${kind==='skin'&&legsOn?`else if(${B.legs})transformed+=objectNormal*${(.012*B.puffK).toFixed(3)};`:''}}`);
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vBp;uniform vec3 uC;uniform vec3 uG;uniform vec3 uT;')
+        .replace('#include <color_fragment>',`#include <color_fragment>\n{vec3 b=vBp;if(${reg}){float q=${padded?B.quilt+'*.35':'0.'};float z=(${B.zip})?.45:0.;float p=(${B.pock})?.3:0.;vec3 c=uC*(1.-max(max(q,z),p));${kind==='pants'?`if(${B.hem})c*=.75;`:''}${hiv&&kind!=='pants'?`if(${B.hiv}||(${B.hivS}))c=vec3(.78,.8,.82);`:''}diffuseColor.rgb=c;}
+          ${!coat&&hiv&&kind==='shirt'?`if(${B.hiv})diffuseColor.rgb=vec3(.78,.8,.82);`:''}${padded&&kind==='skin'?`if(${B.glove})diffuseColor.rgb=uG;`:''}${kind==='skin'&&legsOn?`if(${B.legs})diffuseColor.rgb=uT;`:''}}`)
+        .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\n{vec3 b=vBp;if(${reg})roughnessFactor=${OF==='rain'?'.22':'.6'};}`)}};
+    add(mats.Shirt,'shirt');add(mats.Skin,'skin');add(mats.Pants,'pants');}
   m.traverse(o=>{if(o.isSkinnedMesh){const nm=o.material.name;o.material=nm==='Skin'?[mats.Skin,mats.Pants]:(mats[nm]||o.material);o.castShadow=true;o.frustumCulled=false}});
-  const mixer=new THREE.AnimationMixer(m),walk=mixer.clipAction(PERSON.walk),idle=mixer.clipAction(PERSON.idle);walk.play();idle.play();walk.enabled=false;idle.time=Math.random()*3;mixer.update(0);
-  /* scale to 1.78 m, feet on the ground, measured in the idle pose */
-  m.updateMatrixWorld(true);let bb=new THREE.Box3().setFromObject(m,true);m.scale.multiplyScalar(1.78/(bb.max.y-bb.min.y));m.updateMatrixWorld(true);bb=new THREE.Box3().setFromObject(m,true);m.position.y-=bb.min.y;m.updateMatrixWorld(true);bb=new THREE.Box3().setFromObject(m,true);
+  const mixer=new THREE.AnimationMixer(m),walk=mixer.clipAction(PS.walk),idle=mixer.clipAction(PS.idle);walk.play();idle.play();walk.enabled=false;idle.time=Math.random()*3;mixer.update(0);
+  /* scale to height, feet on the ground, measured in the idle pose */
+  m.updateMatrixWorld(true);let bb=new THREE.Box3().setFromObject(m,true);m.scale.multiplyScalar((fem?1.68:B.h)/(bb.max.y-bb.min.y));m.updateMatrixWorld(true);bb=new THREE.Box3().setFromObject(m,true);m.position.y-=bb.min.y;m.updateMatrixWorld(true);bb=new THREE.Box3().setFromObject(m,true);
   const bone=n=>m.getObjectByName(n),wq=o=>o.getWorldQuaternion(new THREE.Quaternion()),wp=o=>o.getWorldPosition(new THREE.Vector3());
   idle.time=0;mixer.update(0);m.updateMatrixWorld(true);
   const J=(name)=>{const b=bone(name);return{b,base:b.quaternion.clone(),P:wq(b.parent),Pi:wq(b.parent).invert()}};
-  const sideOf=n=>wp(bone(n)).x>0?'R':'L',up={},lo={},hand={};for(const s2 of ['L','R']){const sd=sideOf('UpperArm'+s2);up[sd]=J('UpperArm'+s2);lo[sd]=J('LowerArm'+s2);hand[sd]=bone('Palm'+s2)}
+  const sideOf=n=>wp(bone(n)).x>0?'R':'L',up={},lo={},hand={};for(const s2 of ['L','R']){const sd=sideOf('UpperArm'+s2);up[sd]=J('UpperArm'+s2);lo[sd]=J('LowerArm'+s2);hand[sd]=bone(B.hand+s2)}
   const proxy=()=>new THREE.Object3D(),limbP=sd=>{const end=new THREE.Object3D();end.position.copy(wp(hand[sd]));hand[sd].attach(end);return{sh:proxy(),el:proxy(),end,J1:up[sd],J2:lo[sd]}};
-  const w={g,rig:true,m,mixer,walk,idle,hips:proxy(),torso:proxy(),head:proxy(),armL:limbP('L'),armR:limbP('R'),legL:{sh:proxy(),el:proxy()},legR:{sh:proxy(),el:proxy()},jT:J('Abdomen'),jH:J('Head'),mode:'idle',ph:0};
+  const w={g,rig:true,fem,m,mixer,walk,idle,hips:proxy(),torso:proxy(),head:proxy(),armL:limbP('L'),armR:limbP('R'),legL:{sh:proxy(),el:proxy()},legR:{sh:proxy(),el:proxy()},jT:J('Abdomen'),jH:J('Head'),mode:'idle',ph:0};
   w.hips.position.y=.9;
   const hb=bone('Torso'),hold=new THREE.Object3D();hold.position.set(0,.9,0);hb.attach(hold);w.carry=hold;
-  /* hard hat for the depot, a branded cap at the fuel station */
-  const hd=bone('Head'),hp=wp(hd),top=bb.max.y,hat=new THREE.Group();hat.position.set(hp.x,top-.075,hp.z+.005);
-  const hm=new THREE.MeshStandardMaterial({color:fuel?0x1f8a4c:0xf5a623,roughness:fuel?.8:.35});
-  const dome=new THREE.Mesh(new THREE.SphereGeometry(.118,18,9,0,6.283,0,Math.PI/2),hm);dome.scale.set(1,fuel?.85:1.05,1.12);dome.castShadow=true;hat.add(dome);
-  const brim=new THREE.Mesh(fuel?new THREE.CylinderGeometry(.1,.1,.012,18,1,false,-1.1,2.2):new THREE.CylinderGeometry(.14,.14,.012,22),hm);brim.position.set(0,.005,fuel?.09:.015);if(fuel)brim.scale.set(1,1,1.15);hat.add(brim);const hatted=!pas&&role!=='driver';if(hatted)hd.attach(hat);
-  {const Mt=(c,r=.7,mt=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:mt}),at=(o,x,y,z,parent)=>{o.position.set(hp.x+x,y,hp.z+z);o.castShadow=true;(parent||hd).attach(o);return o};
-    if(OF==='rain'){const umb=pas&&Math.random()<.6;
-      if(umb){/* a proper umbrella: eight-panel dome (some two-tone), ribs and tips, metal shaft, crook handle; held by the torso so it stays over the head */
-        const u=new THREE.Group(),pal=[['#1f2a44','#1f2a44'],['#111111','#111111'],['#b3121f','#b3121f'],['#1f3a5f','#f4f4f4'],['#0f5f3f','#f4f4f4'],['#f4c20d','#1f2a44']][Math.floor(Math.random()*6)];
-        const tx=canvasTex(128,16,(c,w,h)=>{for(let k=0;k<8;k++){c.fillStyle=pal[k%2];c.fillRect(k*w/8,0,w/8+1,h)}}),R2=.58,sy=.5,th=1.05,cap=new THREE.Mesh(new THREE.SphereGeometry(R2,8,6,0,6.283,0,th),new THREE.MeshStandardMaterial({map:tx,roughness:.45,side:THREE.DoubleSide}));
-        cap.scale.y=sy;const topY=.9;cap.position.y=topY-R2*sy;u.add(cap);const dark=Mt(0x222222,.4,.6);
-        for(let k=0;k<8;k++){const a=k/8*6.283,ex=Math.sin(a)*R2*Math.sin(th),ez=Math.cos(a)*R2*Math.sin(th),ey=topY-R2*sy+R2*sy*Math.cos(th);const tip=new THREE.Mesh(new THREE.SphereGeometry(.013,6,4),dark);tip.position.set(ex,ey-.005,ez);u.add(tip);
-          const rib=new THREE.Mesh(new THREE.CylinderGeometry(.004,.004,1,4),dark),mid=new THREE.Vector3(ex/2,(ey+topY-.12)/2,ez/2);rib.position.copy(mid);rib.lookAt(new THREE.Vector3(ex,ey,ez).add(u.position));rib.rotateX(Math.PI/2);rib.scale.y=Math.hypot(ex,ey-(topY-.12),ez);u.add(rib)}
-        const sh2=new THREE.Mesh(new THREE.CylinderGeometry(.009,.009,1.0,8),Mt(0x9aa0a6,.3,.8));sh2.position.y=topY-.5;u.add(sh2);const fer=new THREE.Mesh(new THREE.CylinderGeometry(.006,.01,.07,6),dark);fer.position.y=topY+.03;u.add(fer);
-        const hook=new THREE.Mesh(new THREE.TorusGeometry(.045,.014,6,14,Math.PI),Mt(0x5a3a22,.6));hook.rotation.z=Math.PI;hook.position.set(.045,topY-1.0,0);u.add(hook);
-        /* raise the forearm so the hand grips the shaft at chest height; the pose is re-applied every frame, walking included */
-        const U={sh:new THREE.Object3D(),el:new THREE.Object3D()};U.sh.rotation.set(-.62,0,-.06);U.el.rotation.set(-1.95,0,.2);w.umb=U;rigApply(w.armR.J1,U.sh);rigApply(w.armR.J2,U.el);m.updateMatrixWorld(true);
-        const hw=hand.R.getWorldPosition(new THREE.Vector3()),grip=new THREE.Group();grip.position.copy(hw);u.position.y=-(topY-.86);grip.add(u);
-        /* lean the shaft so the canopy sits over the head rather than over the hand */const dx=hp.x-hw.x,dz=hp.z-.02-hw.z;grip.rotation.set(Math.atan2(dz*.5,.95),0,-Math.atan2(dx*.5,.95));grip.traverse(o=>{if(o.isMesh)o.castShadow=true});hand.R.attach(grip)}}
-    else if(OF==='cold'){const c=['#c0392b','#1f3a5f','#f39c12','#ecf0f1','#27ae60','#8e44ad'][Math.floor(Math.random()*6)];
-      if(!hatted){const bm=Mt(c,.9),bea=new THREE.Mesh(new THREE.SphereGeometry(.124,18,9,0,6.283,0,Math.PI/2),bm);bea.scale.set(1.02,1.05,1.1);at(bea,0,top-.1,0);const band=new THREE.Mesh(new THREE.CylinderGeometry(.128,.128,.05,18,1,true),bm);band.scale.set(1.02,1,1.1);at(band,0,top-.095,0);const pom=new THREE.Mesh(new THREE.SphereGeometry(.04,10,8),Mt(0xf4f4f4,.95));at(pom,0,top+.03,0)}
-      const sc=new THREE.Mesh(new THREE.TorusGeometry(.078,.03,8,18),Mt(c==='#ecf0f1'?'#c0392b':c,.95));sc.rotation.x=Math.PI/2;sc.scale.set(1,1.15,1);at(sc,0,top-.255,.005,hb);const tail=new THREE.Mesh(new THREE.BoxGeometry(.07,.2,.025),sc.material);at(tail,.04,top-.34,.085,hb)}
-    else if(OF==='summer'&&(pas||role==='driver')){const sg=new THREE.Mesh(new THREE.BoxGeometry(.17,.045,.02),Mt(0x111111,.15,.4));at(sg,0,top-.135,.145);for(const sd of [-1,1]){const arm=new THREE.Mesh(new THREE.BoxGeometry(.012,.012,.14),sg.material);at(arm,sd*.085,top-.13,.08)}if(pas&&Math.random()<.45){const sm=Mt(0xe8d39a,.9),cr=new THREE.Mesh(new THREE.SphereGeometry(.12,16,8,0,6.283,0,Math.PI/2),sm);at(cr,0,top-.08,0);const br=new THREE.Mesh(new THREE.CylinderGeometry(.25,.27,.025,22),sm);br.rotation.x=-.12;at(br,0,top-.085,.01)}}}
+  const hd=bone('Head'),hp=wp(hd),top=bb.max.y,K=B.hs,hatted=depot;
+  const Mt=(c,r=.7,mt=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:mt}),at=(o,x,y,z,parent)=>{o.position.set(hp.x+x,y,hp.z+z);o.castShadow=true;(parent||hd).attach(o);return o};
+  /* depot hard hat */
+  if(hatted){const hm=Mt(0xf5a623,.35),dome=new THREE.Mesh(new THREE.SphereGeometry(.118*K,18,9,0,6.283,0,Math.PI/2),hm);dome.scale.set(1,1.05,1.12);at(dome,0,top-.075*K,.005);const brim=new THREE.Mesh(new THREE.CylinderGeometry(.14*K,.14*K,.012,22),hm);at(brim,0,top-.07*K,.02)}
+  /* baseball cap: crown that sits down to the forehead, button, stitched panels, curved peak */
+  const cap=(col,peakCol)=>{const cm=Mt(col,.85),crown=new THREE.Mesh(new THREE.SphereGeometry(.121*K,20,10,0,6.283,0,Math.PI/2),cm);crown.scale.set(1.03,.8,1.1);at(crown,0,top-.088*K,-.004);
+    const seam=Mt(new THREE.Color(col).multiplyScalar(.7).getHex(),.9);for(let k=0;k<3;k++){const s=new THREE.Mesh(new THREE.TorusGeometry(.121*K,.0025,4,16,Math.PI),seam);s.rotation.set(0,k*Math.PI/3,0);s.scale.set(1.03,.8,1.1);s.rotation.order='YXZ';at(s,0,top-.088*K,-.004)}
+    const bt=new THREE.Mesh(new THREE.SphereGeometry(.012*K,8,6),cm);at(bt,0,top-.088*K+.121*K*.8,-.004);
+    const ps=new THREE.Shape();ps.moveTo(-.085*K,0);ps.bezierCurveTo(-.085*K,.075*K,-.04*K,.105*K,0,.105*K);ps.bezierCurveTo(.04*K,.105*K,.085*K,.075*K,.085*K,0);ps.lineTo(-.085*K,0);
+    const pg=new THREE.ExtrudeGeometry(ps,{depth:.008,bevelEnabled:false,curveSegments:10});pg.rotateX(Math.PI/2);const pk=new THREE.Mesh(pg,Mt(peakCol||col,.8));pk.rotation.x=.2;at(pk,0,top-.09*K,.088*K)};
+  const capCols=['#1f2a44','#c0392b','#111111','#f4f4f4','#2e86c1','#27ae60','#d9c7a0','#f39c12'];
+  if(OF==='rain'){const umb=pas&&Math.random()<.6;if(fuel)cap('#1f8a4c','#145c32');
+    if(umb){/* a proper umbrella: eight-panel dome (some two-tone), ribs and tips, metal shaft, crook handle */
+      const u=new THREE.Group(),pal=[['#1f2a44','#1f2a44'],['#111111','#111111'],['#b3121f','#b3121f'],['#1f3a5f','#f4f4f4'],['#0f5f3f','#f4f4f4'],['#f4c20d','#1f2a44']][Math.floor(Math.random()*6)];
+      const tx=canvasTex(128,16,(c,w,h)=>{for(let k=0;k<8;k++){c.fillStyle=pal[k%2];c.fillRect(k*w/8,0,w/8+1,h)}}),R2=.58,sy=.5,th=1.05,cp=new THREE.Mesh(new THREE.SphereGeometry(R2,8,6,0,6.283,0,th),new THREE.MeshStandardMaterial({map:tx,roughness:.45,side:THREE.DoubleSide}));
+      cp.scale.y=sy;const topY=.9;cp.position.y=topY-R2*sy;u.add(cp);const dark=Mt(0x222222,.4,.6);
+      for(let k=0;k<8;k++){const a=k/8*6.283,ex=Math.sin(a)*R2*Math.sin(th),ez=Math.cos(a)*R2*Math.sin(th),ey=topY-R2*sy+R2*sy*Math.cos(th);const tip=new THREE.Mesh(new THREE.SphereGeometry(.013,6,4),dark);tip.position.set(ex,ey-.005,ez);u.add(tip);
+        const rib=new THREE.Mesh(new THREE.CylinderGeometry(.004,.004,1,4),dark),mid=new THREE.Vector3(ex/2,(ey+topY-.12)/2,ez/2);rib.position.copy(mid);rib.lookAt(new THREE.Vector3(ex,ey,ez));rib.rotateX(Math.PI/2);rib.scale.y=Math.hypot(ex,ey-(topY-.12),ez);u.add(rib)}
+      const sh2=new THREE.Mesh(new THREE.CylinderGeometry(.009,.009,1.0,8),Mt(0x9aa0a6,.3,.8));sh2.position.y=topY-.5;u.add(sh2);const fer=new THREE.Mesh(new THREE.CylinderGeometry(.006,.01,.07,6),dark);fer.position.y=topY+.03;u.add(fer);
+      const hook=new THREE.Mesh(new THREE.TorusGeometry(.045,.014,6,14,Math.PI),Mt(0x5a3a22,.6));hook.rotation.z=Math.PI;hook.position.set(.045,topY-1.0,0);u.add(hook);
+      /* raise the forearm so the hand grips the shaft at chest height; the pose is re-applied every frame, walking included */
+      const U={sh:new THREE.Object3D(),el:new THREE.Object3D()};U.sh.rotation.set(-.62,0,-.06);U.el.rotation.set(-1.95,0,.2);w.umb=U;rigApply(w.armR.J1,U.sh);rigApply(w.armR.J2,U.el);m.updateMatrixWorld(true);
+      const hw=hand.R.getWorldPosition(new THREE.Vector3()),grip=new THREE.Group();grip.position.copy(hw);u.position.y=-(topY-.86);grip.add(u);
+      const dx=hp.x-hw.x,dz=hp.z-.02-hw.z;grip.rotation.set(Math.atan2(dz*.5,.95),0,-Math.atan2(dx*.5,.95));grip.traverse(o=>{if(o.isMesh)o.castShadow=true});hand.R.attach(grip)}}
+  else if(OF==='cold'){const c=['#c0392b','#1f3a5f','#f39c12','#ecf0f1','#27ae60','#8e44ad'][Math.floor(Math.random()*6)];
+    if(!hatted){const bm=Mt(c,.9),bea=new THREE.Mesh(new THREE.SphereGeometry(.124*K,18,9,0,6.283,0,Math.PI/2),bm);bea.scale.set(1.02,1.05,1.1);at(bea,0,top-.1*K,0);const band=new THREE.Mesh(new THREE.CylinderGeometry(.128*K,.128*K,.05*K,18,1,true),bm);band.scale.set(1.02,1,1.1);at(band,0,top-.095*K,0);const pom=new THREE.Mesh(new THREE.SphereGeometry(.04*K,10,8),Mt(0xf4f4f4,.95));at(pom,0,top+.03*K,0)}
+    const sc=new THREE.Mesh(new THREE.TorusGeometry(.078*K,.03*K,8,18),Mt(c==='#ecf0f1'?'#c0392b':c,.95));sc.rotation.x=Math.PI/2;sc.scale.set(1,1.15,1);at(sc,0,top-.255*K,.005,hb);const tail=new THREE.Mesh(new THREE.BoxGeometry(.07*K,.2*K,.025),sc.material);at(tail,.04*K,top-.34*K,.085*K,hb)}
+  else{/* T-shirt weather: the fuel attendant wears the station cap; some passengers wear a baseball cap; sunglasses on sunny southern days */
+    if(fuel)cap('#1f8a4c','#145c32');else if(pas&&Math.random()<(OF==='summer'?.5:.3)){const c=pick2(capCols);cap(c,Math.random()<.3?pick2(capCols):c)}
+    if(OF==='summer'&&(pas||role==='driver')){const sg=new THREE.Mesh(new THREE.BoxGeometry(.17*K,.045*K,.02),Mt(0x111111,.15,.4));at(sg,0,top-.135*K,B.face);for(const sd of [-1,1]){const arm=new THREE.Mesh(new THREE.BoxGeometry(.012,.012,.14*K),sg.material);at(arm,sd*.085*K,top-.13*K,B.face-.065*K)}}}
+  if(fem){const hm=mats.Hair,st=Math.random(),hy=top-.11;
+    if(st<.5){const back=new THREE.Mesh(new THREE.SphereGeometry(.13,16,10,Math.PI*.95,Math.PI*1.1,0,Math.PI*.78),hm);hm.side=THREE.DoubleSide;back.scale.set(1.1,1.28,1.14);at(back,0,hy-.02,-.012);
+      const fall=new THREE.Mesh(new THREE.CylinderGeometry(.118,.14,.24,16,1,true,Math.PI*.55,Math.PI*.9),hm);at(fall,0,hy-.2,-.035)}
+    else if(st<.8){const band=new THREE.Mesh(new THREE.TorusGeometry(.03,.012,6,10),Mt(pick2([0xd8343c,0x2e86c1,0x111111,0xf39c12]),.6));at(band,0,hy-.02,-.13);const tail=new THREE.Mesh(new THREE.CapsuleGeometry(.032,.17,4,8),hm);tail.rotation.x=.35;at(tail,0,hy-.12,-.16)}
+    else{const bun=new THREE.Mesh(new THREE.SphereGeometry(.055,12,8),hm);at(bun,0,hy+.04,-.1)}
+    if(pas&&!coat&&Math.random()<.55){const dress=Math.random()<.4,sc=dress?mats.Shirt.color.getHex():new THREE.Color(pick2(['#1f2a44','#8e1b1b','#2c3e50','#5b2a86','#d9c7a0','#0f5f6f','#e84393','#f4f4f4'])).getHex();
+      const sk=new THREE.Mesh(new THREE.CylinderGeometry(.17,.29,.42,18,1,true),Mt(sc,.75));sk.material.side=THREE.DoubleSide;const hipsB=bone('Hips');sk.position.set(hp.x,.8,hp.z-.01);sk.castShadow=true;hipsB.attach(sk);
+      mats.Pants.color.set(Math.random()<.5?skinC:'#2a2a33')}}
   RIGS.push(w);return w}
 const _q=new THREE.Quaternion(),_e=new THREE.Euler();
 function rigApply(j,o){_q.setFromEuler(_e.set(o.rotation.x,o.rotation.y,o.rotation.z));j.b.quaternion.copy(j.Pi).multiply(_q).multiply(j.P).multiply(j.base)}
