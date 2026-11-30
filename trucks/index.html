@@ -2267,6 +2267,29 @@ function linkTraffic(dt){for(const c of world.lcars||[]){const Lk=c.Lk;let v=c.v
     else{c.u+=c.dir*v*dt;if(c.u>Lk.len||c.u<0){if(Math.hypot(px-me.x,pz-me.z)>160){c.g.visible=false;c.wait=4+Math.random()*6}else{c.u=clamp(c.u,0,Lk.len)}}}
     const [x,z,tx,tz]=linkPos(Lk,c.u),l=Math.hypot(tx,tz)||1,o=(Lk.mw?(c.lane?5.75:2.45):1.8)*world.side*c.dir;c.x=x-tz/l*o;c.z=z+tx/l*o;c.g.position.set(c.x,0,c.z);c.g.rotation.y=Math.atan2(tx,tz)+(c.dir<0?Math.PI:0);
     const night=save.set.time!=='day';c.hl.emissive.setHex(night?0xfff1c0:0x222018)}}
+/* people out walking: a small pool kept near you (in the vehicle or on foot), on the verges of the main road and the country roads.
+   They step aside from a moving vehicle, stop and wave if you walk up to them, now and then turn back, and are recycled when far away */
+function pedTick(dt){const W=world;if(!PERSON||!W||!W.R)return;W.peds=W.peds||[];const R=W.R,N=R.N,night=save.set.time==='night',want=Math.round((save.set.quality==='pretty'?12:8)*(night?.5:1)),me=G.foot?{x:G.foot.x,z:G.foot.z}:{x:G.x,z:G.z};
+  const inTunnel=s=>(W.F.tunnels||[]).some(T=>{const d=((Math.floor(s)-T.i0)%N+N)%N;return d<T.len+6||d>N-6}),ok=(x,z)=>W.TR.H(x,z)>-.3;
+  W.pedT=(W.pedT||0)-dt;if(W.peds.length<want&&W.pedT<=0){W.pedT=.5;const p={dir:Math.random()<.5?1:-1,v:1.05+Math.random()*.5,ph:Math.random()*5,turnT:20+Math.random()*40,wait:0,waved:false,side:0};
+    const nearLk=(W.links||[]).find(Lk=>linkDist(me.x,me.z)<150&&Lk.pts.some((q,k)=>k%6===0&&Math.hypot(q[0]-me.x,q[1]-me.z)<150));
+    if(nearLk&&Math.random()<.6){const Lk=nearLk;let bu=0,bd=1e9;for(let k=0;k<Lk.pts.length;k+=3){const d=Math.hypot(Lk.pts[k][0]-me.x,Lk.pts[k][1]-me.z);if(d<bd){bd=d;bu=Lk.acc[k]}}
+      p.Lk=Lk;p.u=clamp(bu+(Math.random()<.5?-1:1)*(G.foot?30+Math.random()*80:60+Math.random()*120),5,Lk.len-5);p.lat=(Math.random()<.5?-1:1)*((Lk.mw?10.4:5.4)+Math.random()*.6)}
+    else{const off=(G.foot?30+Math.random()*90:60+Math.random()*150)*(Math.random()<.5?-1:1);p.s=(((G.foot?(G.foot.idx??G.idx):G.idx)+off/R.ds)%N+N)%N;p.lat=(Math.random()<.5?-1:1)*(8.4+Math.random()*.8);if(inTunnel(p.s))p.s=null}
+    if(p.s!=null||p.Lk){const q=pedPos(p);if(ok(q.x,q.z)){p.w=buildWorker('passenger');p.w.g.position.set(q.x,footGround(q.x,q.z),q.z);scene.add(p.w.g);W.peds.push(p)}}}
+  for(let i=W.peds.length-1;i>=0;i--){const p=W.peds[i],w=p.w,pos=w.g.position;const dm=Math.hypot(pos.x-me.x,pos.z-me.z);
+    if(dm>300){scene.remove(w.g);w.g.traverse(o=>{if(o.isMesh){if(!o.isSkinnedMesh)o.geometry.dispose();for(const m of [].concat(o.material)){if(m.map&&!o.isSkinnedMesh)m.map.dispose();m.dispose()}}});W.peds.splice(i,1);continue}
+    const dv=Math.hypot(pos.x-G.x,pos.z-G.z),fleeing=!G.foot&&Math.abs(G.v)>1&&dv<7;
+    if(G.foot&&!G.fly&&Math.hypot(pos.x-G.foot.x,pos.z-G.foot.z)<3.2&&!p.waved){p.waved=true;p.wait=3;p.wave=true}
+    if(fleeing)p.side=Math.min(2.6,p.side+dt*3);else p.side=Math.max(0,p.side-dt*.3);
+    let moving=true;if(p.wait>0){p.wait-=dt;moving=false;if(p.wait<=0)p.wave=false}
+    else{p.turnT-=dt;if(p.turnT<0){p.turnT=25+Math.random()*40;if(Math.random()<.5)p.dir*=-1;else p.wait=2+Math.random()*4}}
+    if(moving){if(p.Lk){p.u+=p.dir*p.v*dt;if(p.u<3||p.u>p.Lk.len-3){p.dir*=-1;p.u=clamp(p.u,3,p.Lk.len-3)}}else{const ns=p.s+p.dir*p.v*dt/R.ds;if(inTunnel(ns))p.dir*=-1;else p.s=(ns+N)%N}}
+    const q=pedPos(p),nq=pedPos(p,p.dir*.6);if(!ok(q.x,q.z)&&moving)p.dir*=-1;
+    const tgt={x:q.x,z:q.z};footPush(tgt,.3);pos.set(tgt.x,footGround(tgt.x,tgt.z),tgt.z);
+    if(p.wave&&G.foot){w.g.rotation.y=Math.atan2(G.foot.x-pos.x,G.foot.z-pos.z);poseWorker(w,'wave',p.ph+=dt)}
+    else if(moving){w.g.rotation.y=Math.atan2(nq.x-q.x,nq.z-q.z);p.ph+=dt*p.v*3.3*(fleeing?1.8:1);poseWorker(w,'walk',p.ph)}else poseWorker(w,'idle',0)}}
+function pedPos(p,ahead=0){const lat=p.lat+Math.sign(p.lat)*p.side;if(p.Lk){const [x,z,tx,tz]=linkPos(p.Lk,p.u+ahead),l=Math.hypot(tx,tz)||1;return{x:x-tz/l*lat,z:z+tx/l*lat}}const r=roadPos(p.s+ahead/world.R.ds,lat);return{x:r.x,z:r.z}}
 function update(dt){
   const S=G.spec,R=world.R,ft=!!G.foot,fwd=!ft&&(keys.fwd||pads.fwd),rev=!ft&&(keys.rev||pads.rev),brake=keys.brake,steerIn=ft?0:(keys.left||pads.left?1:0)-(keys.right||pads.right?1:0);
   if(G.fuel===undefined)G.fuel=.3+Math.random()*.14;const top=(G.fuel<=0?15:S.top)/3.6,acc=2.3*S.acc*(G.attached?1:1.35);let v=G.v;
@@ -2396,13 +2419,13 @@ function render(){
 }
 function loop(t){
   if(!G)return;const dt=Math.min(.05,Math.max(0,(t-last)/1000)||0);last=t;
-  update(dt);place(dt);if(G.fly)flyTick(dt);else if(G.foot)footTick(dt);else{if((save.energy??80)>8)save.energy=(save.energy??80)-dt*.03;if(G.frames%30===0)energyHud()}rigTick(dt);render();
+  update(dt);place(dt);if(G.fly)flyTick(dt);else if(G.foot)footTick(dt);else{if((save.energy??80)>8)save.energy=(save.energy??80)-dt*.03;if(G.frames%30===0)energyHud()}pedTick(dt);rigTick(dt);render();
   if(G.view==='inside'){drawCluster();if(G.truck.fire){const pl=Math.max(0,G.steer/.6),pr=Math.max(0,-G.steer/.6);$('levL').style.transform=`translateY(${pl*12}px) scale(${1+pl*.1})`;$('levR').style.transform=`translateY(${pr*12}px) scale(${1+pr*.1})`}else $('wheel').style.transform=`rotate(${-G.steer*300}deg)`}else{const mph=save.set.units==='mph';$('speedOut').innerHTML=`<i class="sig" style="opacity:${(G.haz||G.sig<0)&&G.blinkOn?1:.15}">◀</i>`+`${Math.round(Math.abs(G.v)*3.6*(mph?.621:1))} <small>${mph?'mph':'km/h'}</small>`+`<i class="sig" style="opacity:${(G.haz||G.sig>0)&&G.blinkOn?1:.15}">▶</i>`}
   if(G.frames%2===0)drawMini();
   G.frames++;if(G.frames>30&&G.frames<200){G.ftime+=dt}if(G.frames===200&&!G.downgraded&&G.ftime/170>.042&&save.set.quality==='pretty'){G.downgraded=true;save.set.quality='fast';store();renderer.shadowMap.enabled=false;if(composer){composer.dispose();composer=null}scene.traverse(o=>{if(o.material)o.material.needsUpdate=true});setView(G.view);onResize();toast('Switched to Fast graphics so the game runs smoothly.',3000)}
   raf=requestAnimationFrame(loop);
 }
-window.__hh={get G(){return G},get world(){return world},get cam(){return cam},jobs:cc=>makeJobs(cc),startUnload,offence:(k,s)=>offence(k,s),keys,startGame,show,save:()=>save,tryRelease,radioSet,unloadTick,startRefuel,refuelTick,get radio(){return radio},THREE,LOOK,footTick,toggleFoot,flyTick,startFlight,FOOT,pads,buildWorker,poseWorker};
+window.__hh={get G(){return G},get world(){return world},get cam(){return cam},jobs:cc=>makeJobs(cc),startUnload,offence:(k,s)=>offence(k,s),keys,startGame,show,save:()=>save,tryRelease,radioSet,unloadTick,startRefuel,refuelTick,get radio(){return radio},THREE,LOOK,pedTick,footTick,toggleFoot,flyTick,startFlight,FOOT,pads,buildWorker,poseWorker};
 show('home');
 </script>
 </body>
