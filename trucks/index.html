@@ -677,7 +677,7 @@ function loadPerson(){const L=new GLTFLoader();L.setMeshoptDecoder(MeshoptDecode
           o.userData.part=hi<.2?'shoe':/leg/i.test(o.name)||leg>Ix.count*.5?'bot':'top'}});
       if(gl.animations.length){const c=k=>gl.animations.find(a=>a.name===k);P[C.s]={walk:c('Walk'),idle:c('Idle'),wave:c('Wave')}}});
     return PERSON=P}).catch(e=>{console.warn('person',e);return null})}
-const RIGS=[];
+const RIGS=[],UMB={F:{sh:[-.3,0,.05],el:[-1.5,0,-.4]},M:{sh:[-.3,0,.05],el:[-1.5,0,-.4]},curl:1.25,thumb:.6};
 function pickOutfit(role,OF,fem,pas){const r=Math.random(),cold=OF==='cold',rain=OF==='rain';
   if(role==='depot')return fem?'f_worker':'m_worker';
   if(role==='driver'||role==='fuel')return cold||rain?(fem?'f_suit':'m_suit'):(fem?'f_casual':'m_casual');
@@ -728,7 +728,7 @@ function buildRigWorker(role,opt={}){const fuel=role==='fuel',pas=role==='passen
     const ps=new THREE.Shape();ps.moveTo(-.085*K,0);ps.bezierCurveTo(-.085*K,.075*K,-.04*K,.105*K,0,.105*K);ps.bezierCurveTo(.04*K,.105*K,.085*K,.075*K,.085*K,0);ps.lineTo(-.085*K,0);
     const pg=new THREE.ExtrudeGeometry(ps,{depth:.008,bevelEnabled:false,curveSegments:10});pg.rotateX(Math.PI/2);const pk=new THREE.Mesh(pg,Mt(peakCol||col,.8));pk.rotation.x=.2;at(pk,0,top-.09*K,.088*K)};
   const capCols=['#1f2a44','#c0392b','#111111','#f4f4f4','#2e86c1','#27ae60','#d9c7a0','#f39c12'];
-  if(OF==='rain'){const umb=pas&&Math.random()<.6;if(fuel)cap('#1f8a4c','#145c32');
+  if(OF==='rain'){const umb=pas&&(opt.umb!=null?opt.umb:Math.random()<.6);if(fuel)cap('#1f8a4c','#145c32');
     if(umb){/* a proper umbrella: eight-panel dome (some two-tone), ribs and tips, metal shaft, crook handle */
       const u=new THREE.Group(),pal=[['#1f2a44','#1f2a44'],['#111111','#111111'],['#b3121f','#b3121f'],['#1f3a5f','#f4f4f4'],['#0f5f3f','#f4f4f4'],['#f4c20d','#1f2a44']][Math.floor(Math.random()*6)];
       const tx=canvasTex(128,16,(c,w,h)=>{for(let k=0;k<8;k++){c.fillStyle=pal[k%2];c.fillRect(k*w/8,0,w/8+1,h)}}),R2=.58,sy=.5,th=1.05,cp=new THREE.Mesh(new THREE.SphereGeometry(R2,8,6,0,6.283,0,th),new THREE.MeshStandardMaterial({map:tx,roughness:.45,side:THREE.DoubleSide}));
@@ -738,9 +738,14 @@ function buildRigWorker(role,opt={}){const fuel=role==='fuel',pas=role==='passen
       const sh2=new THREE.Mesh(new THREE.CylinderGeometry(.009,.009,1.0,8),Mt(0x9aa0a6,.3,.8));sh2.position.y=topY-.5;u.add(sh2);const fer=new THREE.Mesh(new THREE.CylinderGeometry(.006,.01,.07,6),dark);fer.position.y=topY+.03;u.add(fer);
       const hook=new THREE.Mesh(new THREE.TorusGeometry(.045,.014,6,14,Math.PI),Mt(0x5a3a22,.6));hook.rotation.z=Math.PI;hook.position.set(.045,topY-1.0,0);u.add(hook);
       /* raise the forearm so the hand grips the shaft at chest height; the pose is re-applied every frame, walking included */
-      const U={sh:new THREE.Object3D(),el:new THREE.Object3D()};U.sh.rotation.set(-.62,0,-.06);U.el.rotation.set(-1.95,0,.2);w.umb=U;rigApply(w.armR.J1,U.sh);rigApply(w.armR.J2,U.el);m.updateMatrixWorld(true);
-      /* the shaft runs from the hand up to a point just above the head, so the canopy covers the head */
-      const hw=hand.R.getWorldPosition(new THREE.Vector3()),apex=new THREE.Vector3(hp.x,top+.34,hp.z-.03),dv=apex.clone().sub(hw),L=dv.length();dv.normalize();const grip=new THREE.Group();grip.position.copy(hw);grip.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dv);
+      /* forearm forward at chest height, thumb up, fingers curled into a fist round the shaft; the pose and the curl are re-applied every frame */
+      const U={sh:new THREE.Object3D(),el:new THREE.Object3D()};const UP=UMB[C.s];U.sh.rotation.set(...UP.sh);U.el.rotation.set(...UP.el);w.umb=U;rigApply(w.armR.J1,U.sh);rigApply(w.armR.J2,U.el);m.updateMatrixWorld(true);
+      const sfx=hand.R.name.slice(-1),fb=n=>bone(n+sfx),across=wp(fb('Index1')).sub(wp(fb('Pinky1'))).normalize();w.fist=[];
+      for(const f of ['Index','Middle','Ring','Pinky'])for(const k of [1,2,3]){const b=fb(f+k);if(!b)continue;const ax=across.clone().applyQuaternion(wq(b).invert()).normalize();w.fist.push({b,rest:b.quaternion.clone(),q:new THREE.Quaternion().setFromAxisAngle(ax,UMB.curl*(k===1?.8:1.1))})}
+      {const b=fb('Thumb2');if(b){const ax=wp(fb('Middle1')).sub(wp(hand.R)).normalize().applyQuaternion(wq(b).invert());w.fist.push({b,rest:b.quaternion.clone(),q:new THREE.Quaternion().setFromAxisAngle(ax,UMB.thumb)})}}
+      for(const F of w.fist)F.b.quaternion.multiply(F.q);m.updateMatrixWorld(true);
+      /* the shaft runs through the middle of the fist up to a point just above the head, so the canopy covers the head */
+      const hw=wp(fb('Middle1')).lerp(wp(fb('Middle3')),.5),apex=new THREE.Vector3(hp.x,top+.34,hp.z-.03),dv=apex.clone().sub(hw),L=dv.length();dv.normalize();const grip=new THREE.Group();grip.position.copy(hw);grip.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dv);
       u.position.y=-(topY-L);grip.add(u);grip.traverse(o=>{if(o.isMesh)o.castShadow=true});hand.R.attach(grip)}}
   else if(OF==='cold'){const c=['#c0392b','#1f3a5f','#f39c12','#ecf0f1','#27ae60','#8e44ad'][Math.floor(Math.random()*6)];
     if(!hatted){const bm=Mt(c,.9),bea=new THREE.Mesh(new THREE.SphereGeometry(.124*K,18,9,0,6.283,0,Math.PI/2),bm);bea.scale.set(1.12,1.16,1.18);at(bea,0,top-.1*K,0);const band=new THREE.Mesh(new THREE.CylinderGeometry(.128*K,.128*K,.05*K,18,1,true),bm);band.scale.set(1.12,1,1.18);at(band,0,top-.095*K,0);const pom=new THREE.Mesh(new THREE.SphereGeometry(.04*K,10,8),Mt(0xf4f4f4,.95));at(pom,0,top+.03*K,0)}
@@ -755,9 +760,10 @@ function rigApply(j,o){_q.setFromEuler(_e.set(o.rotation.x,o.rotation.y,o.rotati
 const isZero=o=>!o.rotation.x&&!o.rotation.y&&!o.rotation.z;
 function rigTick(dt){for(let i=RIGS.length-1;i>=0;i--){const w=RIGS[i];if(!w.g.parent){RIGS.splice(i,1);continue}
     const walking=w.mode==='walk'||w.mode==='carry',waving=w.mode==='wave'&&w.wave;w.walk.enabled=walking;w.idle.enabled=!walking&&!waving;if(w.wave){w.wave.enabled=waving;if(waving)w.wave.time=(w.wave.time+dt)%w.wave.getClip().duration}
+    if(w.fist)for(const F of w.fist)F.b.quaternion.copy(F.rest);
     if(walking)w.walk.time=((w.ph/(2*Math.PI))%1+1)%1*w.walk.getClip().duration;else w.idle.time=(w.idle.time+dt)%w.idle.getClip().duration;w.mixer.update(0);
     if(w.mode!=='walk'&&!waving)for(const A of [w.armL,w.armR])if(!isZero(A.sh)||!isZero(A.el)||w.mode!=='idle'){rigApply(A.J1,A.sh);rigApply(A.J2,A.el)}
-    if(w.umb){rigApply(w.armR.J1,w.umb.sh);rigApply(w.armR.J2,w.umb.el)}
+    if(w.umb){rigApply(w.armR.J1,w.umb.sh);rigApply(w.armR.J2,w.umb.el);if(w.fist)for(const F of w.fist)F.b.quaternion.multiply(F.q)}
     if(!isZero(w.torso))rigApply(w.jT,w.torso);if(!isZero(w.head))rigApply(w.jH,w.head)}}
 const txc=(t,rx,ry)=>{const c=t.clone();c.repeat.set(rx,ry);c.needsUpdate=true;return c};
 function skyKey(job){if((save.set.weather||'clear')!=='clear')return null;const t=save.set.time;return t}
@@ -2432,7 +2438,7 @@ function loop(t){
   G.frames++;if(G.frames>30&&G.frames<200){G.ftime+=dt}if(G.frames===200&&!G.downgraded&&G.ftime/170>.042&&save.set.quality==='pretty'){G.downgraded=true;save.set.quality='fast';store();renderer.shadowMap.enabled=false;if(composer){composer.dispose();composer=null}scene.traverse(o=>{if(o.material)o.material.needsUpdate=true});setView(G.view);onResize();toast('Switched to Fast graphics so the game runs smoothly.',3000)}
   raf=requestAnimationFrame(loop);
 }
-window.__hh={get G(){return G},get world(){return world},get cam(){return cam},jobs:cc=>makeJobs(cc),startUnload,offence:(k,s)=>offence(k,s),keys,startGame,show,save:()=>save,tryRelease,radioSet,unloadTick,startRefuel,refuelTick,get radio(){return radio},THREE,LOOK,pedTick,footTick,toggleFoot,flyTick,startFlight,FOOT,pads,buildWorker,poseWorker};
+window.__hh={get G(){return G},get world(){return world},get cam(){return cam},jobs:cc=>makeJobs(cc),startUnload,offence:(k,s)=>offence(k,s),keys,startGame,show,save:()=>save,tryRelease,radioSet,unloadTick,startRefuel,refuelTick,get radio(){return radio},THREE,LOOK,pedTick,footTick,toggleFoot,flyTick,startFlight,FOOT,pads,buildWorker,poseWorker,UMB,PPL_S:o=>PPL[o].s};
 show('home');
 </script>
 </body>
