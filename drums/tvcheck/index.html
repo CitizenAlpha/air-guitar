@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ba-Dum TV check</title>
+<style>
+html,body{margin:0;height:100%;background:#140d0b;color:#fbf3e6;font:20px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+main{display:grid;grid-template-columns:minmax(260px,32%) 1fr;gap:3vw;padding:3vh 4vw;height:100%;box-sizing:border-box}
+h1{font-size:34px;margin:0 0 6px}
+.dim{color:#d1c2ad}
+#code{font:700 72px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;margin:10px 0}
+#qr{background:#fff;padding:12px;border-radius:12px;display:inline-block;line-height:0}
+#qr svg,#qr img{width:min(26vw,40vh);height:auto}
+table{border-collapse:collapse;width:100%;font-size:19px}
+td{padding:5px 8px;border-bottom:1px solid rgba(255,236,214,.15);vertical-align:top}
+td:first-child{white-space:nowrap;width:1%}
+.ok{color:#8ff0b9}.bad{color:#ff8a9a}.wait{color:#d1c2ad}
+button{font:600 22px system-ui,sans-serif;color:#2a0d12;background:#fbf3e6;border:0;border-radius:12px;padding:14px 22px;margin:10px 0}
+button:focus{outline:4px solid #f2b8c0;outline-offset:3px}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
+#ua{font-size:13px;word-break:break-all}
+canvas#load{position:fixed;inset:0;width:100%;height:100%;z-index:-1;opacity:.25}
+</style>
+</head>
+<body>
+<canvas id="load"></canvas>
+<main>
+  <section>
+    <h1>Ba-Dum TV check</h1>
+    <div class="dim">On your phone, scan the code or open this page's address with <b>/phone.html</b> on the end and type:</div>
+    <div id="code">----</div>
+    <div id="qr"></div>
+    <div><button id="snd" autofocus>Press OK to turn on sound</button></div>
+    <div id="sndState" class="dim">Sound is off until you press OK.</div>
+  </section>
+  <section>
+    <table id="t"></table>
+    <p id="ua" class="dim"></p>
+  </section>
+</main>
+<div id="flash"></div>
+<script src="vendor/qrcode-2.0.4.js"></script>
+<script src="vendor/peerjs-1.5.5.min.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var rows = {};
+  function row(key, label) { var tr = document.createElement('tr'); tr.innerHTML = '<td>' + label + '</td><td class="wait">checking…</td>'; $('t').appendChild(tr); rows[key] = tr.children[1]; }
+  function set(key, ok, text) { var c = rows[key]; c.className = ok === true ? 'ok' : ok === false ? 'bad' : 'wait'; c.textContent = (ok === true ? 'PASS  ' : ok === false ? 'FAIL  ' : '') + text; results[key] = (ok === true ? 'PASS ' : ok === false ? 'FAIL ' : '') + text; }
+  var results = {};
+  [['screen', 'Screen'], ['canvas', 'Drawing speed'], ['audio', 'Web Audio'], ['ws', 'WebSocket'], ['rtc', 'WebRTC'], ['ice', 'Network paths'], ['signal', 'Pairing server'], ['phone', 'Phone link'], ['path', 'Link path'], ['rtt', 'Round trip'], ['beep', 'Beep test']].forEach(function (r) { row(r[0], r[1]); });
+  $('ua').textContent = navigator.userAgent;
+  set('screen', true, innerWidth + 'x' + innerHeight + ' CSS px, pixel ratio ' + (window.devicePixelRatio || 1) + ' (' + Math.round(innerWidth * (devicePixelRatio || 1)) + 'x' + Math.round(innerHeight * (devicePixelRatio || 1)) + ' device px)');
+  set('phone', null, 'waiting for a phone');
+  set('path', null, '-'); set('rtt', null, '-'); set('beep', null, 'press Beep on the phone once linked');
+
+  // Audio
+  var A = window.AudioContext || window.webkitAudioContext;
+  if (!A) set('audio', false, 'no Web Audio'); else set('audio', null, 'present, press OK to turn on');
+  $('snd').onclick = function () {
+    var a = BD.audio(); if (!a) return;
+    setTimeout(function () { set('audio', a.state === 'running', 'state ' + a.state + ', output latency ' + (a.outputLatency != null ? Math.round(a.outputLatency * 1000) + ' ms' : 'not reported') + ', base latency ' + (a.baseLatency != null ? Math.round(a.baseLatency * 1000) + ' ms' : 'not reported')); $('sndState').textContent = a.state === 'running' ? 'Sound is on.' : 'Sound did not start (' + a.state + ').'; BD.click(true); }, 200);
+  };
+
+  // WebSocket and WebRTC presence
+  set('ws', typeof WebSocket === 'function', typeof WebSocket === 'function' ? 'present' : 'missing');
+  var RTC = window.RTCPeerConnection || window.webkitRTCPeerConnection;
+  if (!RTC) { set('rtc', false, 'RTCPeerConnection missing'); set('ice', false, '-'); }
+  else {
+    try {
+      var pc = new RTC({ iceServers: BD.q.get('signal') ? [] : [{ urls: 'stun:stun.l.google.com:19302' }] });
+      var dc = pc.createDataChannel('probe', { ordered: false, maxRetransmits: 0 });
+      set('rtc', true, 'RTCPeerConnection and unreliable data channel created');
+      var types = {}, mdns = false;
+      pc.onicecandidate = function (e) {
+        if (!e.candidate) return;
+        var c = e.candidate.candidate || '', m = / typ (\w+)/.exec(c); if (m) types[m[1]] = (types[m[1]] || 0) + 1;
+        if (/\.local /.test(c)) mdns = true;
+      };
+      pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).catch(function (e) { set('ice', false, 'offer failed: ' + e); });
+      setTimeout(function () {
+        var k = Object.keys(types);
+        set('ice', k.length > 0, k.length ? k.map(function (t) { return t + ' x' + types[t]; }).join(', ') + (mdns ? ' (local address hidden as .local)' : '') : 'no candidates gathered in 3 s');
+        pc.close();
+      }, 3000);
+    } catch (e) { set('rtc', false, 'error: ' + e.message); set('ice', false, '-'); }
+  }
+
+  // Drawing speed: a full-screen layer plus effects, roughly what the TV kit will draw each frame
+  (function () {
+    var cv = $('load'), d = Math.min(window.devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
+    cv.width = Math.round(W * d); cv.height = Math.round(H * d);
+    var c = cv.getContext('2d'), layer = document.createElement('canvas'); layer.width = cv.width; layer.height = cv.height;
+    var l = layer.getContext('2d'); l.setTransform(d, 0, 0, d, 0, 0);
+    for (var i = 0; i < 40; i++) { var g = l.createRadialGradient(W * Math.random(), H * Math.random(), 1, W / 2, H / 2, W / 2); g.addColorStop(0, '#9d1f33'); g.addColorStop(1, 'rgba(20,13,11,0)'); l.fillStyle = g; l.fillRect(0, 0, W, H); }
+    var n = 0, t0 = performance.now();
+    function f(now) {
+      c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(layer, 0, 0); c.setTransform(d, 0, 0, d, 0, 0);
+      for (var j = 0; j < 12; j++) { var x = W * (j + .5) / 12, y = H * .6 + Math.sin(now / 200 + j) * 40, g = c.createRadialGradient(x - 20, y - 20, 4, x, y, 90); g.addColorStop(0, '#fbe2a0'); g.addColorStop(1, '#73481a'); c.fillStyle = g; c.beginPath(); c.ellipse(x, y, 90, 30, 0, 0, 6.283); c.fill(); }
+      for (var k = 0; k < 200; k++) { c.fillStyle = 'rgba(255,236,200,.6)'; c.fillRect(Math.random() * W, Math.random() * H, 3, 3); }
+      n++;
+      if (now - t0 < 4000) requestAnimationFrame(f);
+      else { var fps = n * 1000 / (now - t0); set('canvas', fps >= 50 ? true : fps >= 28 ? null : false, Math.round(fps) + ' fps drawing a full-screen kit-like scene at ' + cv.width + 'x' + cv.height + (fps >= 50 ? '' : fps >= 28 ? ' (usable, not smooth)' : ' (too slow)')); }
+    }
+    requestAnimationFrame(f);
+  })();
+
+  // Pairing and link
+  var code = BD.newCode(); $('code').textContent = code;
+  var phoneUrl = location.href.split('?')[0].replace(/index\.html$/, '').replace(/\/?$/, '/') + 'phone.html?c=' + code + (BD.q.get('signal') ? '&signal=' + encodeURIComponent(BD.q.get('signal')) : '');
+  try { var qr = qrcode(0, 'M'); qr.addData(phoneUrl); qr.make(); $('qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2 }); } catch (e) { $('qr').textContent = phoneUrl; }
+  window.__tvcheck = { code: code, phoneUrl: phoneUrl, results: results };
+
+  if (typeof Peer !== 'function') { set('signal', false, 'PeerJS did not load'); return; }
+  var peer, t0 = performance.now();
+  try { peer = new Peer(BD.tvId(code), BD.peerOpts()); } catch (e) { set('signal', false, 'error: ' + e.message); return; }
+  peer.on('open', function () { set('signal', true, 'connected in ' + Math.round(performance.now() - t0) + ' ms (this also proves WebSocket works)'); });
+  peer.on('error', function (e) { set('signal', false, (e.type || '') + ' ' + (e.message || e)); });
+  peer.on('connection', function (conn) {
+    var fast = null, lastPath = null;
+    function sendInfo() { try { conn.send({ k: 'tvinfo', results: results, path: lastPath }); } catch (_) {} }
+    function handle(m) {
+      if (!m || !m.k) return;
+      if (m.k === 'p') send({ k: 'q', i: m.i, t: m.t, ch: m.ch });
+      else if (m.k === 'beep') { BD.click(true); var f = $('flash'); f.style.transition = 'none'; f.style.opacity = '1'; requestAnimationFrame(function () { f.style.transition = 'opacity .25s'; f.style.opacity = '0'; }); set('beep', true, 'beep ' + m.i + ' played' + (BD.audio() && BD.audio().state !== 'running' ? ' (sound is off: press OK)' : '')); send({ k: 'beeped', i: m.i }); sendInfo(); }
+      else if (m.k === 'sum') { set('rtt', m.ok, m.text); sendInfo(); }
+      else if (m.k === 'hello') { set('phone', true, 'linked: ' + m.ua); }
+      function send(o) { if (fast && fast.readyState === 'open' && m.ch === 'fast') fast.send(JSON.stringify(o)); else conn.send(o); }
+    }
+    conn.on('open', function () {
+      fast = BD.fastChannel(conn);
+      if (fast) fast.onmessage = function (e) { try { handle(JSON.parse(e.data)); } catch (_) {} };
+      setTimeout(function () { BD.pathInfo(conn.peerConnection).then(function (p) { set('path', p.path.indexOf('relay') < 0 && p.path !== 'unknown', p.path + (p.protocol ? ' ' + p.protocol : '') + (p.rttMs != null ? ', ' + p.rttMs + ' ms' : '') + (p.path.indexOf('relay') >= 0 ? ' (going through a relay server: slower)' : '')); lastPath = p; sendInfo(); }); }, 1500);
+    });
+    conn.on('data', handle);
+    conn.on('close', function () { set('phone', false, 'phone disconnected'); });
+  });
+})();
+</script>
+</body>
+</html>

@@ -207,7 +207,33 @@ if (MAPS) for (const hand of ['L', 'R']) {
   await ev(page, () => __sim.clearMap());
 }
 check('camera simulation: no page errors', !errors.length, errors.slice(0, 3).join(' | '));
-await ctx.close(); await browser.close(); server.kill();
+{ // the hit-after-peak timer used by the ?debug overlay records each stick hit
+  const lag = await ev(page, () => { __bd.dbg.hitLag.length = 0; const t = __sim.targets(); __sim.run({ dur: 800, R: __sim.seq([__sim.strokeAt('R', t.snare)]) }); return __bd.dbg.hitLag.slice(); });
+  check('debug timer records hit delay after peak speed', lag.length === 1 && lag[0] >= 0 && lag[0] < 300, lag.map(x => Math.round(x) + ' ms').join(', '));
+}
+await ctx.close();
+
+// ?debug overlay appears and the page still works
+{
+  const c = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  const p = await c.newPage(), errs = [];
+  await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  p.on('pageerror', e => errs.push(String(e)));
+  await p.goto(URL + '?debug'); await p.tap('#goTouch'); await p.waitForTimeout(1300);
+  const txt = await p.evaluate(() => (document.getElementById('dbg') || {}).textContent || '');
+  check('?debug shows the speed overlay', /tracked fps/.test(txt) && /inference ms/.test(txt), txt.split('\n')[0]);
+  await p.screenshot({ path: join(OUT, 'iphone-landscape-5-debug.png') });
+  check('?debug: no page errors', !errs.length, errs.slice(0, 3).join(' | '));
+  await c.close();
+}
+{ // without ?debug there is no overlay
+  const c = await browser.newContext(); const p = await c.newPage();
+  await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await p.goto(URL); await p.waitForTimeout(1200);
+  check('no overlay without ?debug', !(await p.evaluate(() => !!document.getElementById('dbg'))));
+  await c.close();
+}
+await browser.close(); server.kill();
 
 const failed = results.filter(r => !r.ok);
 const md = [`# Ba-Dum test report`, ``, `${results.length - failed.length}/${results.length} checks passed${QUICK ? ' (quick run)' : ''}.`, ``,

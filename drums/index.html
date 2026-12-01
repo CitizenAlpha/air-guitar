@@ -267,12 +267,12 @@ function updStick(st,a,now,side){
   const z=pieceAt(tx,ty);
   if(st.vy<-1)st.ready=true;
   if(!st.ready&&now-st.last>320&&Math.abs(st.vy)<1)st.ready=true;
-  if(st.ready&&st.vy>TH){st.armed=true;if(st.vy>st.peak){st.peak=st.vy;st.px=tx;st.py=ty}}
+  if(st.ready&&st.vy>TH){st.armed=true;if(st.vy>st.peak){st.peak=st.vy;st.px=tx;st.py=ty;st.pt=now}}
   if(st.armed){
     let fire=null,done=false;
     if(z&&z!==st.zone&&st.vy>TH){fire=z;done=true}
     else if(st.vy<1){fire=pieceAt(st.px,st.py)||z||nearest(st.px,st.py,1.9);done=true}
-    if(done){if(fire)hit(fire.id,clamp((st.peak-2)/9,.3,1),X(tx),Y(ty));st.armed=false;st.ready=false;st.peak=0;st.last=now}
+    if(done){if(fire){hit(fire.id,clamp((st.peak-2)/9,.3,1),X(tx),Y(ty));dbg.hitLag.push(now-st.pt)}st.armed=false;st.ready=false;st.peak=0;st.last=now}
   }
   st.zone=z;
 }
@@ -312,10 +312,10 @@ async function startCamera(){
       const{FilesetResolver,PoseLandmarker}=await import(V+'/vision_bundle.mjs');
       const fs=await FilesetResolver.forVisionTasks(V+'/wasm');
       const opts=dg=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:dg},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.5,minPosePresenceConfidence:.5,minTrackingConfidence:.5});
-      try{landmarker=await PoseLandmarker.createFromOptions(fs,opts('GPU'))}catch(_){landmarker=await PoseLandmarker.createFromOptions(fs,opts('CPU'))}
+      try{landmarker=await PoseLandmarker.createFromOptions(fs,opts('GPU'));dbg.delegate='GPU'}catch(_){landmarker=await PoseLandmarker.createFromOptions(fs,opts('CPU'));dbg.delegate='CPU'}
     }
   }catch(e){stream.getTracks().forEach(t=>t.stop());throw e}
-  camOn=true;lastPose=performance.now();$('cam').setAttribute('aria-pressed','true');$('cam').textContent='Camera on';$('recal').disabled=false;
+  camOn=true;lastPose=performance.now();dbgVideo();$('cam').setAttribute('aria-pressed','true');$('cam').textContent='Camera on';$('recal').disabled=false;
   if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{});
   startCalib();
 }
@@ -328,8 +328,9 @@ function camErr(e){
 }
 function track(now){
   if(!camOn||!landmarker||video.readyState<2||video.currentTime===lastVT)return;
-  lastVT=video.currentTime;let r;try{r=landmarker.detectForVideo(video,now)}catch(_){return}
-  const lm=r&&r.landmarks&&r.landmarks[0];pipPose=lm||null;
+  lastVT=video.currentTime;let r;const ti=performance.now();try{r=landmarker.detectForVideo(video,now)}catch(_){return}
+  dbg.infer.push(performance.now()-ti);dbg.tracked++;
+  const lm=r&&r.landmarks&&r.landmarks[0];pipPose=lm||null;if(!lm)dbg.lost++;
   if(lm&&processPose(lm,video.videoWidth,video.videoHeight,now))lastPose=now;
 }
 
@@ -415,6 +416,35 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 
+/* ---------- ?debug speed overlay ---------- */
+const DEBUG=/[?&]debug\b/.test(location.search);
+const dbg={delegate:'',infer:[],hitLag:[],tracked:0,lost:0,presented:0,el:null};
+function dbgVideo(){if(!video||!video.requestVideoFrameCallback)return;const f=(t,m)=>{dbg.presented=m.presentedFrames;if(camOn)video.requestVideoFrameCallback(f)};video.requestVideoFrameCallback(f)}
+if(DEBUG){
+  const el=dbg.el=document.createElement('pre');el.id='dbg';
+  el.style.cssText='position:fixed;left:8px;bottom:8px;z-index:6;margin:0;padding:8px 10px;font:12px/1.35 ui-monospace,Menlo,monospace;color:#fbf3e6;background:rgba(0,0,0,.72);border-radius:8px;pointer-events:none;white-space:pre';
+  document.body.appendChild(el);
+  const med=a=>{if(!a.length)return '-';const s=a.slice().sort((x,y)=>x-y);return s[s.length>>1].toFixed(0)},p95=a=>{if(!a.length)return '-';const s=a.slice().sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(s.length*.95))].toFixed(0)};
+  let lastP=0,lastT=0,hist=[];
+  setInterval(()=>{
+    const pres=dbg.presented-lastP,trk=dbg.tracked-lastT;lastP=dbg.presented;lastT=dbg.tracked;
+    if(camOn)hist.push({pres,trk,infer:dbg.infer.splice(0)});if(hist.length>10)hist.shift();
+    const inf=[].concat(...hist.map(h=>h.infer)),avgP=hist.length?hist.reduce((a,h)=>a+h.pres,0)/hist.length:0,avgT=hist.length?hist.reduce((a,h)=>a+h.trk,0)/hist.length:0;
+    if(dbg.hitLag.length>40)dbg.hitLag.splice(0,dbg.hitLag.length-40);
+    el.textContent=[
+      'Ba-Dum debug (last 10 s)',
+      'camera  '+(camOn&&video?video.videoWidth+'x'+video.videoHeight:'off')+(video&&video.requestVideoFrameCallback?'':'  (frame count n/a)'),
+      'camera fps   '+(video&&video.requestVideoFrameCallback?avgP.toFixed(1):'-'),
+      'tracked fps  '+avgT.toFixed(1)+'  delegate '+(dbg.delegate||'-'),
+      'missed fps   '+(video&&video.requestVideoFrameCallback?Math.max(0,avgP-avgT).toFixed(1):'-'),
+      'inference ms '+med(inf)+' median, '+p95(inf)+' p95',
+      'no body      '+dbg.lost+' frames',
+      'hit after peak ms '+med(dbg.hitLag)+' median, '+p95(dbg.hitLag)+' p95 ('+dbg.hitLag.length+' hits)',
+      'screen '+W+'x'+H+' dpr '+DPR
+    ].join('\n');
+  },1000);
+}
+
 /* ---------- controls ---------- */
 $('cam').onclick=async()=>{if(camOn){stopCamera();return}try{await startCamera()}catch(e){setHint(camErr(e),true)}};
 $('recal').onclick=()=>{if(camOn)startCalib()};
@@ -426,7 +456,7 @@ $('goCam').onclick=async()=>{const b=$('goCam');b.disabled=true;b.textContent='S
   try{await startCamera();$('intro').hidden=true}catch(e){$('err').textContent=camErr(e)}b.disabled=false;b.textContent='Start with camera'};
 const DEMO=['kick','hat','snare','hat','kick','kick','snare','hat'];let demoI=0;
 setInterval(()=>{if(!$('intro').hidden){const id=DEMO[demoI++%DEMO.length];animate(id,id==='hat'?.5:.8)}},280);
-window.__bd={processPose,sticks,log,PMAP,calib:()=>calib,setCalib:c=>calib=c,toKit:(x,y)=>[(x-CX)/S,(y-CY)/S],X,Y};
+window.__bd={processPose,sticks,log,PMAP,dbg,calib:()=>calib,setCalib:c=>calib=c,toKit:(x,y)=>[(x-CX)/S,(y-CY)/S],X,Y};
 resize();
 if(document.fonts&&document.fonts.load)Promise.all([document.fonts.load('40px Pacifico'),document.fonts.load('40px "Bowlby One"')]).then(build).catch(()=>{});
 requestAnimationFrame(frame);

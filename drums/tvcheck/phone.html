@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ba-Dum TV check: phone</title>
+<style>
+html,body{margin:0;background:#140d0b;color:#fbf3e6;font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 16px) 16px 32px}
+h1{font-size:26px;margin:0 0 8px}
+#code{font:700 30px ui-monospace,Menlo,monospace;letter-spacing:.15em;width:6.5em;text-transform:uppercase;padding:8px 12px;border-radius:10px;border:1px solid #6b5a4c;background:#241814;color:#fbf3e6}
+button{font:600 18px system-ui,sans-serif;min-height:52px;padding:0 18px;border-radius:12px;border:0;background:#9d1f33;color:#fff;margin:6px 6px 6px 0}
+button.alt{background:#3a2a24}
+button:disabled{opacity:.45}
+#beep{width:100%;min-height:96px;font-size:26px;background:#fbf3e6;color:#2a0d12}
+.dim{color:#d1c2ad;font-size:15px}
+pre{white-space:pre-wrap;background:#241814;border-radius:10px;padding:12px;font-size:14px}
+label{display:block;margin:10px 0;font-size:16px}
+label input{width:22px;height:22px;vertical-align:middle;margin-right:8px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Ba-Dum TV check</h1>
+  <p class="dim">Open the TV check page on the TV first. Then type the code shown on the TV.</p>
+  <div><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" aria-label="TV code"> <button id="go">Link to TV</button></div>
+  <p id="st" class="dim">Not linked.</p>
+  <button id="beep" disabled>Beep on TV</button>
+  <label><input type="checkbox" id="local"> Also click on the phone, to hear the gap</label>
+  <button id="again" class="alt" disabled>Measure again</button> <button id="copy" class="alt" disabled>Copy results</button>
+  <pre id="out">Results appear here.</pre>
+</main>
+<script src="vendor/peerjs-1.5.5.min.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var peer = null, conn = null, fast = null, pend = {}, rtts = { fast: [], reliable: [] }, sent = { fast: 0, reliable: 0 }, beeps = {}, beepRtts = [], tvinfo = null, linkPath = null, running = false;
+  $('code').value = (BD.q.get('c') || '').toUpperCase();
+  function st(t) { $('st').textContent = t; }
+  function send(o, ch) { if (ch === 'fast' && fast && fast.readyState === 'open') fast.send(JSON.stringify(o)); else conn.send(o); }
+  function onMsg(m) {
+    if (!m || !m.k) return;
+    var now = performance.now();
+    if (m.k === 'q') { var key = m.ch + m.i; if (pend[key]) { rtts[m.ch].push(now - m.t); delete pend[key]; } }
+    else if (m.k === 'beeped' && beeps[m.i]) { beepRtts.push(now - beeps[m.i]); delete beeps[m.i]; render(); }
+    else if (m.k === 'tvinfo') { tvinfo = m.results; linkPath = m.path; render(); }
+  }
+  function measure() {
+    if (running) return; running = true; rtts = { fast: [], reliable: [] }; sent = { fast: 0, reliable: 0 }; pend = {};
+    $('again').disabled = true; st('Measuring the link for ' + Math.round((+BD.q.get('n') || 300) / 20) + ' seconds…');
+    var i = 0, t = setInterval(function () {
+      ['fast', 'reliable'].forEach(function (ch) {
+        if (ch === 'fast' && !(fast && fast.readyState === 'open')) return;
+        var now = performance.now(); pend[ch + i] = 1; sent[ch]++; send({ k: 'p', i: i, t: now, ch: ch }, ch);
+      });
+      i++;
+      if (i >= (+BD.q.get('n') || 300)) { clearInterval(t); setTimeout(done, 800); }
+    }, 50);
+  }
+  function done() {
+    running = false; $('again').disabled = false;
+    var f = BD.stats(rtts.fast), r = BD.stats(rtts.reliable), use = f || r, lost = f ? sent.fast - rtts.fast.length : sent.reliable - rtts.reliable.length, tot = f ? sent.fast : sent.reliable;
+    var ok = !!use && use.median < 30 && use.p95 < 60;
+    var text = use ? (f ? 'no-resend channel' : 'resending channel') + ': median ' + use.median + ' ms, 95% under ' + use.p95 + ' ms, max ' + use.max + ' ms, jitter ' + use.jitter + ' ms, lost ' + lost + '/' + tot : 'no replies';
+    send({ k: 'sum', ok: ok, text: text });
+    st(ok ? 'Link is quick enough for drums.' : 'Link is slow or patchy: see results.');
+    render();
+  }
+  function render() {
+    var f = BD.stats(rtts.fast), r = BD.stats(rtts.reliable), b = BD.stats(beepRtts), L = [];
+    L.push('Phone: ' + navigator.userAgent);
+    if (linkPath) L.push('Link path: ' + linkPath.path + (linkPath.protocol ? ' ' + linkPath.protocol : '') + (linkPath.rttMs != null ? ', ' + linkPath.rttMs + ' ms' : ''));
+    if (f) L.push('Round trip, no-resend channel: median ' + f.median + ' ms, 95% ' + f.p95 + ' ms, max ' + f.max + ' ms, jitter ' + f.jitter + ' ms, lost ' + (sent.fast - f.n) + '/' + sent.fast);
+    else if (sent.fast === 0) L.push('No-resend channel: did not open');
+    if (r) L.push('Round trip, resending channel: median ' + r.median + ' ms, 95% ' + r.p95 + ' ms, max ' + r.max + ' ms, lost ' + (sent.reliable - r.n) + '/' + sent.reliable);
+    if (b) L.push('Beep round trips (' + b.n + '): median ' + b.median + ' ms');
+    if (tvinfo) { L.push(''); L.push('TV results:'); for (var k in tvinfo) L.push('  ' + k + ': ' + tvinfo[k]); }
+    $('out').textContent = L.join('\n');
+  }
+  $('go').onclick = function () {
+    var code = $('code').value.trim().toUpperCase(); if (code.length !== 4) { st('Type the 4-character code from the TV.'); return; }
+    BD.audio(); $('go').disabled = true; st('Connecting to the pairing server…');
+    if (peer) peer.destroy();
+    peer = new Peer(BD.peerOpts());
+    peer.on('error', function (e) { st('Problem: ' + (e.type || '') + ' ' + (e.message || e)); $('go').disabled = false; });
+    peer.on('open', function () {
+      st('Linking to the TV…');
+      conn = peer.connect(BD.tvId(code), { reliable: true, serialization: 'json' });
+      conn.on('open', function () {
+        fast = BD.fastChannel(conn);
+        if (fast) fast.onmessage = function (e) { try { onMsg(JSON.parse(e.data)); } catch (_) {} };
+        conn.send({ k: 'hello', ua: navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120) });
+        $('beep').disabled = false; $('copy').disabled = false;
+        setTimeout(measure, 600);
+      });
+      conn.on('data', onMsg);
+      conn.on('close', function () { st('Disconnected from the TV.'); $('beep').disabled = true; $('go').disabled = false; });
+      conn.on('error', function (e) { st('Link problem: ' + e); });
+    });
+  };
+  var bi = 0;
+  $('beep').onclick = function () { bi++; beeps[bi] = performance.now(); send({ k: 'beep', i: bi }, 'fast'); if ($('local').checked) BD.click(false); };
+  $('again').onclick = measure;
+  $('copy').onclick = function () { var t = $('out').textContent; if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { st('Results copied. Paste them into the chat.'); }, function () { st('Copy failed: select the text and copy it.'); }); };
+  if ($('code').value.length === 4) $('go').focus();
+  window.__phone = { rtts: rtts, get state() { return { linked: !!(conn && conn.open), fast: fast && fast.readyState, out: $('out').textContent, st: $('st').textContent }; } };
+})();
+</script>
+</body>
+</html>

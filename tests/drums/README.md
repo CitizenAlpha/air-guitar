@@ -37,3 +37,12 @@ Output goes to `tests/drums/out/` (git-ignored): `report.md`, `report.json`, scr
 `laptop-4-hitmap-L.png` and `-R.png` stroke a 0.15 grid over the whole kit. Each dot is the stick tip at peak speed, coloured by the drum that sounded. Use these to see the effect of tuning zones and thresholds.
 
 Limits: the poses are idealised. Real MediaPipe noise, latency, dropped frames and a child's movement are not modelled beyond the noise and fps variants above, so passing here does not show it plays well in front of a real camera.
+
+## TV check (`/drums/tvcheck/`)
+
+```
+npm i peer                       # local pairing server for the test (once)
+node tests/drums/tvcheck.mjs     # TV page at 1920x1080 + phone page, paired locally
+```
+
+Opens the TV check page and the phone page in headless Chromium, pairs them through a local PeerServer (the live pages use the free PeerJS cloud server), and checks: pairing, WebRTC and WebSocket presence, sound on with OK, the no-resend data channel, round-trip measurement shown on the TV, the beep test and the reported network path. Numbers here are from one machine talking to itself, not from a real TV or phone.
