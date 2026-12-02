@@ -39,6 +39,22 @@ button[aria-pressed=true]{background:var(--cream);color:#2a0d12;border-color:tra
 .primary{background:var(--wine);border:0}
 #err{color:#ffb3bd;font-size:14px;margin:4px 0 8px}#err:empty{display:none}
 .small{font-size:13px;color:var(--dim);margin:0}
+/* TV mode: the TV draws the kit and plays the sound, the phone is the camera */
+.ronly{display:none!important}
+body.remote .ronly{display:inline-block!important}
+body.remote #click,body.remote #loop,body.remote #bpm{display:none}
+body.tv #bar>button,body.tv #bar>select{display:none}
+#pair{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;gap:4vw;padding:4vh 5vw;background:rgba(14,9,8,.82)}
+#pair[hidden]{display:none}
+#pair .code{font:400 min(13vw,120px)/1 "Bowlby One",system-ui,sans-serif;letter-spacing:.06em;margin:6px 0 10px}
+#pair .qr{background:#fff;border-radius:14px;padding:12px;line-height:0}
+#pair .qr svg{width:min(30vw,48vh);height:auto}
+#pair p{max-width:34em;color:var(--dim);font-size:clamp(15px,2.1vw,22px);margin:6px 0}
+#pair p b{color:var(--ink)}
+#tvSound{position:fixed;right:16px;bottom:16px;z-index:6;font-size:18px;min-height:52px;background:var(--cream);color:#2a0d12}
+#tvSound[hidden]{display:none}
+#tvBox[hidden]{display:none}
+#tvCode{font:700 28px ui-monospace,Menlo,monospace;letter-spacing:.2em;text-transform:uppercase;width:100%;padding:10px 14px;margin:6px 0 10px;border-radius:12px;border:1px solid var(--line);background:#241814;color:var(--ink)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -51,6 +67,8 @@ button[aria-pressed=true]{background:var(--cream);color:#2a0d12;border-color:tra
   <button id="recal" disabled>Recentre</button>
   <button id="click" aria-pressed="false">Click</button>
   <button id="loop" aria-pressed="false">Loop</button>
+  <button id="stest" class="ronly">Sound test</button>
+  <button id="sroute" class="ronly" aria-pressed="false">Phone sound</button>
   <select id="bpm" aria-label="Tempo"><option value="80">80 bpm</option><option value="96" selected>96 bpm</option><option value="110">110 bpm</option><option value="128">128 bpm</option></select>
 </header>
 <p id="hint">Tap the drums to play. Turn your phone sideways for a bigger kit.</p>
@@ -66,10 +84,26 @@ button[aria-pressed=true]{background:var(--cream);color:#2a0d12;border-color:tra
     </ol>
     <button class="big primary" id="goCam">Start with camera</button>
     <button class="big" id="goTouch">Play with touch</button>
+    <button class="big" id="goTv">Play on a TV</button>
+    <div id="tvBox" hidden>
+      <p class="small">On the TV's web browser, open <b>citizenalpha.github.io/air-guitar/tv</b> and type the code it shows here. Phone and TV need the same Wi-Fi.</p>
+      <input id="tvCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code shown on the TV" placeholder="CODE">
+      <button class="big primary" id="goLink">Link and start camera</button>
+    </div>
     <p id="err" role="alert"></p>
     <p class="small">Tracking runs on your device and video is not uploaded. No sound? Check the silent switch. On a laptop, keys work too: Space, F, H, J, K, L, G and ;</p>
   </div>
 </section>
+<section id="pair" hidden>
+  <div>
+    <h2 style="font:400 clamp(28px,5vw,56px)/1 'Bowlby One',system-ui,sans-serif;margin:0">Ba-Dum on TV</h2>
+    <p>On your phone, open <b>citizenalpha.github.io/air-guitar/drums</b>, tap <b>Play on a TV</b> and type:</p>
+    <div class="code" id="pairCode">····</div>
+    <p id="pairState">Getting ready…</p>
+  </div>
+  <div class="qr" id="pairQr" aria-label="QR code that opens Ba-Dum on your phone, linked to this TV"></div>
+</section>
+<button id="tvSound" hidden>Press OK to turn on sound</button>
 
 <script>
 {
@@ -79,6 +113,7 @@ const layer=document.createElement('canvas'),lc=layer.getContext('2d');
 let W=1,H=1,DPR=1,S=60,CX=0,CY=0,barB=60;
 const X=x=>CX+x*S,Y=y=>CY+y*S;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const QS=new URLSearchParams(location.search),RX=QS.has('tv');
 
 /* ---------- kit ---------- */
 const PIECES=[
@@ -101,7 +136,7 @@ function nearest(x,y,max,full){let b=null,bd=max;for(const p of FRONT){const d=d
 
 /* ---------- layout ---------- */
 function resize(){
-  DPR=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  DPR=Math.min(window.devicePixelRatio||1,RX?(+QS.get('dpr')||1):2);W=innerWidth;H=innerHeight;
   cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
   barB=$('bar').getBoundingClientRect().bottom;
   const hint=$('hint');hint.style.top=(barB+4)+'px';
@@ -229,6 +264,7 @@ function animate(id,v,x,y){
   if(sparks.length>240)sparks.splice(0,sparks.length-240);
 }
 function hit(id,v,x,y){
+  if(remote&&net.linked){sendHit(id,v,x,y);log.push(id);if(log.length>200)log.shift();if(phoneSound){initAudio();sound(id,v)}return}
   initAudio();sound(id,v);animate(id,v,x,y);
   if(ac&&(loop.state==='rec'||loop.state==='count')){const off=ac.currentTime-loop.start;if(off>-.12&&off<loop.len)loop.events.push({off:Math.max(0,off),id,v})}
   const now=performance.now();recent.push({id,t:now});if(recent.length>6)recent.shift();
@@ -250,7 +286,7 @@ addEventListener('keydown',e=>{if(e.repeat||e.target.tagName==='SELECT')return;c
 /* ---------- camera + body tracking ---------- */
 let landmarker=null,video=null,camOn=false,lastVT=-1,lastPose=0,pipPose=null,SW=0;
 /* test switches, all off by default: ?delegate=cpu|gpu &res=360|480 &hit=peak &frames=rvfc */
-const QS=new URLSearchParams(location.search),OPT={delegate:(QS.get('delegate')||'').toUpperCase(),res:+QS.get('res')||0,peak:QS.get('hit')==='peak',rvfc:QS.get('frames')==='rvfc'};
+const OPT={delegate:(QS.get('delegate')||'').toUpperCase(),res:+QS.get('res')||0,peak:QS.get('hit')==='peak',rvfc:QS.get('frames')==='rvfc'};
 let calib={u0:0,v0:1.3},calibT=0,cacc=null;
 const AX=2.1,AY=1.2,STICK=1.15,TH=3,BASE=25*Math.PI/180;
 const mk=()=>({vis:false,seen:0,gx:0,gy:0,tx:0,ty:0,px:0,py:0,vy:0,gvy:0,ready:true,armed:false,peak:0,last:0,zone:null});
@@ -297,9 +333,10 @@ function processPose(lm,vw,vh,now){
   if(calibT&&calibT-now<1600&&arms[0]&&arms[1]){cacc.u+=(arms[0].u+arms[1].u)/2;cacc.v+=(arms[0].v+arms[1].v)/2;cacc.n++}
   updStick(sticks[0],arms[0],now,0);updStick(sticks[1],arms[1],now,1);
   if(lm.length>28){updFoot(feet[0],P(27),now);updFoot(feet[1],P(28),now)}
+  if(remote&&net.linked)sendSticks();
   return true;
 }
-function startCalib(){calibT=performance.now()+3200;cacc={u:0,v:0,n:0};setHint('Hold your hands out over the drums…')}
+function startCalib(){calibT=performance.now()+3200;cacc={u:0,v:0,n:0};if(remote&&net.linked)send({k:'cal',ms:3200});setHint('Hold your hands out over the drums…')}
 function finishCalib(){if(cacc&&cacc.n>4){calib={u0:cacc.u/cacc.n,v0:cacc.v/cacc.n};setHint('Strike down to play. Hands up for cymbals, low and central for the bass drum.')}
   else setHint('Could not see both hands. Step back so your shoulders and hands are in the mirror, then tap Recentre.',true);calibT=0}
 async function startCamera(){
@@ -334,7 +371,7 @@ async function startCamera(){
 }
 function stopCamera(){if(video&&video.srcObject)video.srcObject.getTracks().forEach(t=>t.stop());camOn=false;calibT=0;sticks.forEach(s=>s.vis=false);pipPose=null;
   $('cam').setAttribute('aria-pressed','false');$('cam').textContent='Camera';$('recal').disabled=true;setHint('Camera off. Tap the drums to play.')}
-function stage(t){setHint(t);if(!$('intro').hidden)$('goCam').textContent=t}
+let stageBtn='goCam';function stage(t){setHint(t);if(!$('intro').hidden)$(stageBtn).textContent=t}
 function camErr(e){
   if(e&&e.name==='CamTimeout')return 'The '+e.message+'. Close other tabs or apps using the camera, allow camera access if asked, then try again.';
   if(e&&(e.name==='NotFoundError'||e.name==='OverconstrainedError'))return 'No front camera was found on this device. Tap the drums to play instead.';
@@ -388,19 +425,22 @@ function drawStick(st,side){
   ctx.beginPath();ctx.ellipse(tx,ty,w1*1.4,w1*1.7,Math.atan2(dy,dx),0,6.283);ctx.fillStyle='#f6e2be';ctx.fill();
   ctx.beginPath();ctx.arc(gx,gy,S*.17,0,6.283);ctx.fillStyle=st.armed?'rgba(251,243,230,.32)':'rgba(251,243,230,.14)';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='rgba(251,243,230,.6)';ctx.stroke();
 }
-function drawPip(now){
+function drawPip(now,big){
   if(!camOn||!video||video.readyState<2)return;
-  const vw=video.videoWidth||640,vh=video.videoHeight||480,w=Math.min(W*.24,190),h=w*vh/vw,x0=W-w-12,y0=barB+40;
+  const vw=video.videoWidth||640,vh=video.videoHeight||480;let w=Math.min(W*.24,190),h=w*vh/vw,x0=W-w-12,y0=barB+40;
+  if(big){h=Math.min(H-barB-150,(W-32)*vh/vw);w=h*vw/vh;x0=(W-w)/2;y0=barB+70}
   ctx.save();rr(ctx,x0,y0,w,h,12);ctx.clip();ctx.translate(x0+w,y0);ctx.scale(-1,1);ctx.drawImage(video,0,0,w,h);ctx.restore();
   if(pipPose){ctx.strokeStyle='#8ff0b9';ctx.lineWidth=2.5;ctx.lineCap='round';ctx.beginPath();
     for(const[a,b]of[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24]]){const p=pipPose[a],q=pipPose[b];ctx.moveTo(x0+(1-p.x)*w,y0+p.y*h);ctx.lineTo(x0+(1-q.x)*w,y0+q.y*h)}ctx.stroke()}
   rr(ctx,x0,y0,w,h,12);ctx.lineWidth=2;ctx.strokeStyle=now-lastPose<600?'rgba(251,243,230,.7)':'#ff6f86';ctx.stroke();
 }
 let hintText='';
-function setHint(t,warn){if(t===hintText)return;hintText=t;const h=$('hint');h.textContent=t;h.classList.toggle('warn',!!warn)}
+function setHint(t,warn){if(t===hintText)return;hintText=t;const h=$('hint');h.textContent=t;h.classList.toggle('warn',!!warn);if(remote&&net.linked)send({k:'hint',t,warn:!!warn})}
 function frame(now){
   track(now);
-  if(calibT&&now>calibT)finishCalib();
+  if(remote){drawRemote(now);requestAnimationFrame(frame);return}
+  if(RX){if(calibT&&now>calibT)calibT=0;for(const st of sticks)if(st.vis&&now-st.seen>500)st.vis=false;dbg.frames++}
+  else if(calibT&&now>calibT)finishCalib();
   if(camOn&&!calibT&&now-lastPose>2000)setHint('Can’t see you. Step back so your shoulders and hands are in the mirror.',true);
   ctx.setTransform(DPR,0,0,DPR,0,0);
   const ka=Math.exp(-(now-shakeT)/90)*PMAP.kick.amp;
@@ -432,9 +472,147 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 
+/* ---------- TV mode: phone senses, TV draws and plays ----------
+   The TV opens /drums/?tv and shows a code. The phone links with that code over a direct WebRTC link
+   (PeerJS cloud only introduces the two), then sends hits and stick positions. Video never leaves the phone. */
+let remote=false,phoneSound=false;
+const net={peer:null,conn:null,fast:null,linked:false,seq:0,sseq:0,lastSt:-1,seen:new Set(),rx:{hits:0,dups:0,st:0},rtt:[],pi:0};
+const VEND='tvcheck/vendor/';
+function loadScript(src){return new Promise((res,rej)=>{if(document.querySelector('script[data-src="'+src+'"]'))return res();const s=document.createElement('script');s.src=src;s.dataset.src=src;s.onload=res;s.onerror=()=>rej(new Error('could not load '+src));document.head.appendChild(s)})}
+function peerOpts(){const s=QS.get('signal');if(!s)return{};const p=s.split(':');return{host:p[0],port:+(p[1]||9000),path:'/',secure:location.protocol==='https:',config:{iceServers:[]}}}
+const tvId=c=>'badum-tv-'+String(c).trim().toLowerCase();
+function openFast(conn){try{const f=conn.peerConnection.createDataChannel('fast',{negotiated:true,id:7,ordered:false,maxRetransmits:0});f.onmessage=e=>{try{onMsg(JSON.parse(e.data))}catch(_){}};return f}catch(e){return null}}
+function send(o,fast){
+  const c=net.conn;if(!c||!c.open)return false;
+  if(fast&&net.fast&&net.fast.readyState==='open'){try{net.fast.send(JSON.stringify(o));return true}catch(e){}}
+  try{c.send(o);return true}catch(e){return false}
+}
+/* a late hit is worse than a lost one: no resends, but each hit goes out three times and the TV drops repeats */
+function sendHit(id,v,x,y){const m={k:'h',s:++net.seq,id,v:+v.toFixed(2)};if(x!=null){m.x=+((x-CX)/S).toFixed(2);m.y=+((y-CY)/S).toFixed(2)}send(m,true);send(m,true);setTimeout(()=>send(m,true),6)}
+function sendSticks(){send({k:'st',s:++net.sseq,a:sticks.map(st=>st.vis?[+st.gx.toFixed(3),+st.gy.toFixed(3),+st.tx.toFixed(3),+st.ty.toFixed(3),st.armed?1:0]:0)},true)}
+function onMsg(m){
+  if(!m||!m.k)return;
+  net.lastMsg=performance.now();
+  if(net.quiet){net.quiet=false;if(RX){$('pair').hidden=true;setHint('Phone is back.')}else setHint('The TV is back.')}
+  if(RX){
+    if(m.k==='h'){if(net.seen.has(m.s)){net.rx.dups++;return}net.seen.add(m.s);if(net.seen.size>600)net.seen=new Set([...net.seen].slice(-300));net.rx.hits++;
+      hit(m.id,m.v,m.x!=null?X(m.x):undefined,m.y!=null?Y(m.y):undefined)}
+    else if(m.k==='st'){if(m.s<=net.lastSt)return;net.lastSt=m.s;net.rx.st++;const now=performance.now();
+      m.a.forEach((a,i)=>{const st=sticks[i];if(!a){st.vis=false;return}st.gx=a[0];st.gy=a[1];st.tx=a[2];st.ty=a[3];st.armed=!!a[4];st.vis=true;st.seen=now})}
+    else if(m.k==='hint')setHint(m.t,m.warn);
+    else if(m.k==='cal')calibT=performance.now()+m.ms;
+    else if(m.k==='p')send({k:'q',i:m.i,t:m.t},true);
+    else if(m.k==='beep'){testClick();send({k:'bq',i:m.i},true)}
+    else if(m.k==='hello'){$('pair').hidden=true;setHint('Phone linked. Starting its camera…')}
+    else if(m.k==='res')net.rx.test=m.text;
+  }else{
+    if(m.k==='q'){const r=performance.now()-m.t;net.rtt.push(r);if(net.rtt.length>30)net.rtt.shift()}
+  }
+}
+/* ---- phone side ---- */
+async function linkTV(code){
+  await loadScript(VEND+'peerjs-1.5.5.min.js');
+  if(net.peer){try{net.peer.destroy()}catch(_){}}
+  return new Promise((res,rej)=>{
+    let done=false;const fail=e=>{if(!done){done=true;clearTimeout(to);rej(e)}};
+    const to=setTimeout(()=>fail(new Error('the TV did not answer. Check the code, and that the TV page is open on the same Wi-Fi')),15000);
+    const peer=net.peer=new Peer(peerOpts());
+    peer.on('error',e=>fail(new Error(e.type==='peer-unavailable'?'no TV is showing code '+code+'. Check the code on the TV':e.type==='network'||e.type==='server-error'?'could not reach the pairing server. Check the internet connection':(e.message||e.type))));
+    peer.on('open',()=>{
+      const conn=peer.connect(tvId(code),{reliable:true,serialization:'json'});
+      conn.on('open',()=>{net.conn=conn;net.fast=openFast(conn);net.linked=true;net.seq=0;net.sseq=0;done=true;clearTimeout(to);
+        send({k:'hello',ua:navigator.userAgent.slice(0,120)});res()});
+      conn.on('data',onMsg);
+      conn.on('close',()=>{net.linked=false;if(remote){phoneSound=true;$('sroute').setAttribute('aria-pressed','true');setHint('Lost the TV, so sound is on this phone now. Reload the TV page and link again to go back.',true)}});
+    });
+  });
+}
+async function startRemote(code){
+  initAudio();stageBtn='goLink';stage('Linking to the TV…');
+  await linkTV(code);
+  remote=true;document.body.classList.add('remote');resize();
+  if(QS.has('nocam')){setHint('Linked to the TV (test mode, no camera).');return}
+  await startCamera();
+}
+setInterval(()=>{
+  if(!net.linked)return;
+  if(!RX)send({k:'p',i:++net.pi,t:performance.now()},true);
+  /* heartbeat: the phone pings every second, so 4 s of silence means the other side has gone (screen locked, tab closed, Wi-Fi) */
+  if(!net.quiet&&net.lastMsg&&performance.now()-net.lastMsg>4000){net.quiet=true;
+    if(RX){sticks.forEach(s=>s.vis=false);$('pair').hidden=false;setHint('Lost the phone. Keep its screen on, or link again with this code.',true)}
+    else setHint('The TV is not answering. Check the TV page is still open.',true)}
+},1000);
+function drawRemote(now){
+  ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle='#140d0b';ctx.fillRect(0,0,W,H);
+  drawPip(now,true);
+  ctx.fillStyle='#fbf3e6';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='22px "Bowlby One",system-ui,sans-serif';
+  ctx.fillText(net.linked?'Playing on the TV':'Not linked to the TV',W/2,H-60);
+  ctx.font='14px system-ui,sans-serif';ctx.fillStyle='#d1c2ad';
+  const r=net.rtt.length?net.rtt.slice().sort((a,b)=>a-b)[net.rtt.length>>1]:null;
+  ctx.fillText((r!=null?'Link '+r.toFixed(0)+' ms round trip. ':'')+(phoneSound?'Sound on this phone.':'Sound on the TV.'),W/2,H-32);
+}
+function testClick(){initAudio();if(!ac)return;const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=2500;g.gain.setValueAtTime(.9,t);g.gain.setValueAtTime(0,t+.02);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+.03)}
+/* Sound test: the phone's microphone times its own click, then the TV's click. The difference is the TV's extra delay. */
+async function soundTest(){
+  initAudio();if(!ac)throw new Error('no Web Audio');
+  const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  const src=ac.createMediaStreamSource(mic),proc=ac.createScriptProcessor(512,1,1),mute=ac.createGain();mute.gain.value=0;
+  src.connect(proc);proc.connect(mute);mute.connect(ac.destination);
+  let phase='floor',floor=0,thr=1,armedAt=0,found=0;
+  proc.onaudioprocess=e=>{const d=e.inputBuffer.getChannelData(0),now=performance.now();
+    if(phase==='floor'){for(let i=0;i<d.length;i++)floor=Math.max(floor,Math.abs(d[i]));return}
+    if(phase!=='listen'||found)return;
+    for(let i=0;i<d.length;i++)if(Math.abs(d[i])>thr){const t=now-(d.length-i)/ac.sampleRate*1000;if(t>armedAt+2){found=t;break}}};
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  const trial=async fire=>{phase='quiet';await wait(450);found=0;armedAt=performance.now();phase='listen';fire();
+    const t0=performance.now();while(!found&&performance.now()-t0<1500)await wait(10);phase='quiet';return found?found-armedAt:null};
+  try{
+    await wait(500);phase='quiet';thr=Math.max(floor*4,.05);
+    const ph=[],tv=[];
+    for(let i=0;i<5;i++){setHint('Sound test: phone click '+(i+1)+' of 5…');ph.push(await trial(testClick))}
+    for(let i=0;i<5;i++){setHint('Sound test: TV click '+(i+1)+' of 5…');tv.push(await trial(()=>send({k:'beep',i},true)))}
+    const med=a=>{const s=a.filter(x=>x!=null).sort((x,y)=>x-y);return s.length?s[s.length>>1]:null};
+    const P=med(ph),T=med(tv),heard=a=>a.filter(x=>x!=null).length;
+    const text=P==null||T==null?'Sound test could not hear '+(P==null?'the phone':'the TV')+' clearly. Turn the TV volume up and try in a quiet room.'
+      :'Sound test: phone '+P.toFixed(0)+' ms, TV '+T.toFixed(0)+' ms, so the TV adds about '+Math.max(0,T-P).toFixed(0)+' ms ('+heard(ph)+'/5 and '+heard(tv)+'/5 heard).';
+    dbg.test=text;send({k:'res',text});setHint(text,P==null||T==null);return{phone:ph,tv:tv,text};
+  }finally{proc.onaudioprocess=null;try{src.disconnect();proc.disconnect()}catch(_){}mic.getTracks().forEach(t=>t.stop())}
+}
+/* ---- TV side ---- */
+async function startReceiver(){
+  document.body.classList.add('tv');$('intro').hidden=true;$('pair').hidden=false;
+  setHint('Waiting for a phone.');
+  const ALPH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',mkCode=()=>{let c='';for(let i=0;i<4;i++)c+=ALPH[Math.floor(Math.random()*ALPH.length)];return c};
+  try{await Promise.all([loadScript(VEND+'peerjs-1.5.5.min.js'),loadScript(VEND+'qrcode-2.0.4.js')])}
+  catch(e){$('pairState').textContent='Could not load the pairing code ('+e.message+'). Check the internet connection and reload.';return}
+  const soundBtn=$('tvSound');
+  const checkSound=()=>{soundBtn.hidden=!!(ac&&ac.state==='running')};
+  soundBtn.onclick=()=>{initAudio();setTimeout(checkSound,300)};
+  addEventListener('keydown',()=>{initAudio();setTimeout(checkSound,300)});
+  soundBtn.hidden=false;soundBtn.focus();setInterval(checkSound,2000);
+  if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{});
+  const listen=()=>{
+    const code=mkCode();net.code=code;
+    $('pairCode').textContent=code;
+    const url=location.href.split(/[?#]/)[0]+'?link='+code+(QS.get('signal')?'&signal='+encodeURIComponent(QS.get('signal')):'');net.phoneUrl=url;
+    try{const q=qrcode(0,'M');q.addData(url);q.make();$('pairQr').innerHTML=q.createSvgTag({cellSize:6,margin:2})}catch(e){$('pairQr').textContent=url}
+    $('pairState').textContent='Connecting…';
+    const peer=net.peer=new Peer(tvId(code),peerOpts());
+    peer.on('open',()=>{$('pairState').textContent='Or scan the code with the phone camera.'});
+    peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();listen()}else $('pairState').textContent='Pairing problem: '+(e.type||'')+' '+(e.message||'')+'. Reload to try again.'});
+    peer.on('disconnected',()=>{try{peer.reconnect()}catch(_){}});
+    peer.on('connection',conn=>{
+      conn.on('open',()=>{if(net.conn&&net.conn!==conn){try{net.conn.close()}catch(_){}}net.conn=conn;net.fast=openFast(conn);net.linked=true;net.seen=new Set();net.lastSt=-1});
+      conn.on('data',onMsg);
+      conn.on('close',()=>{if(net.conn!==conn)return;net.linked=false;sticks.forEach(s=>s.vis=false);$('pair').hidden=false;setHint('Phone disconnected. On the phone tap Play on a TV and type the code.',true)});
+    });
+  };
+  listen();
+}
+
 /* ---------- ?debug speed overlay ---------- */
 const DEBUG=/[?&]debug\b/.test(location.search);
-const dbg={delegate:'',infer:[],hitLag:[],tracked:0,lost:0,presented:0,fresh:false,el:null};
+const dbg={delegate:'',infer:[],hitLag:[],tracked:0,lost:0,presented:0,fresh:false,el:null,frames:0,test:''};
 function dbgVideo(){if(!video||!video.requestVideoFrameCallback)return;const f=(t,m)=>{dbg.presented=m.presentedFrames;dbg.fresh=true;if(camOn)video.requestVideoFrameCallback(f)};video.requestVideoFrameCallback(f)}
 if(DEBUG){
   const el=dbg.el=document.createElement('pre');el.id='bd-debug';
@@ -443,7 +621,7 @@ if(DEBUG){
   const med=a=>{if(!a.length)return '-';const s=a.slice().sort((x,y)=>x-y);return s[s.length>>1].toFixed(0)},p95=a=>{if(!a.length)return '-';const s=a.slice().sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(s.length*.95))].toFixed(0)};
   let lastP=0,lastT=0,hist=[];
   setInterval(()=>{
-    const pres=dbg.presented-lastP,trk=dbg.tracked-lastT;lastP=dbg.presented;lastT=dbg.tracked;
+    const pres=dbg.presented-lastP,trk=dbg.tracked-lastT;setTimeout(()=>{dbg.lastF=dbg.frames},0);lastP=dbg.presented;lastT=dbg.tracked;
     if(camOn)hist.push({pres,trk,infer:dbg.infer.splice(0)});if(hist.length>10)hist.shift();
     const inf=[].concat(...hist.map(h=>h.infer)),avgP=hist.length?hist.reduce((a,h)=>a+h.pres,0)/hist.length:0,avgT=hist.length?hist.reduce((a,h)=>a+h.trk,0)/hist.length:0;
     if(dbg.hitLag.length>40)dbg.hitLag.splice(0,dbg.hitLag.length-40);
@@ -457,6 +635,8 @@ if(DEBUG){
       'no body      '+dbg.lost+' frames',
       'hit after peak ms '+med(dbg.hitLag)+' median, '+p95(dbg.hitLag)+' p95 ('+dbg.hitLag.length+' hits)',
       'screen '+W+'x'+H+' dpr '+DPR.toFixed(2),
+      ...(RX?['TV: draw fps '+(dbg.frames-(dbg.lastF||0)),'hits '+net.rx.hits+', repeats dropped '+net.rx.dups+', stick msgs '+net.rx.st,'audio out latency '+(ac&&ac.outputLatency!=null?Math.round(ac.outputLatency*1000)+' ms':'-')+(ac?' ('+ac.state+')':''),net.rx.test||'']:[]),
+      ...(remote?['link round trip ms '+med(net.rtt)+' median, '+p95(net.rtt)+' p95',dbg.test||'']:[]),
       'switches '+([OPT.delegate&&'delegate='+OPT.delegate.toLowerCase(),OPT.res&&'res='+OPT.res,OPT.peak&&'hit=peak',OPT.rvfc&&'frames=rvfc'].filter(Boolean).join(' ')||'none (default)')
     ].join('\n');
   },1000);
@@ -471,9 +651,20 @@ $('bpm').onchange=e=>{bpm=+e.target.value};
 $('goTouch').onclick=()=>{initAudio();$('intro').hidden=true;setHint(W<H?'Tap the drums to play. Turn your phone sideways for a bigger kit.':'Tap the drums to play, or tap Camera to play from across the room.')};
 $('goCam').onclick=async()=>{const b=$('goCam');b.disabled=true;b.textContent='Starting…';$('err').textContent='';
   try{await startCamera();$('intro').hidden=true}catch(e){$('err').textContent=camErr(e)}b.disabled=false;b.textContent='Start with camera'};
+$('goTv').onclick=()=>{$('tvBox').hidden=false;$('goTv').hidden=true;$('tvCode').focus()};
+$('goLink').onclick=async()=>{const b=$('goLink'),code=$('tvCode').value.trim().toUpperCase();$('err').textContent='';
+  if(code.length!==4){$('err').textContent='Type the 4-character code shown on the TV.';return}
+  b.disabled=true;
+  try{await startRemote(code);$('intro').hidden=true}
+  catch(e){$('err').textContent=e&&e.name&&e.name!=='Error'?camErr(e):'Could not link: '+((e&&e.message)||e)+'.'}
+  b.disabled=false;b.textContent='Link and start camera';stageBtn='goCam'};
+$('sroute').onclick=()=>{phoneSound=!phoneSound;$('sroute').setAttribute('aria-pressed',phoneSound);if(phoneSound)initAudio();setHint(phoneSound?'Sound is on this phone (quicker, smaller).':'Sound is on the TV.')};
+$('stest').onclick=async()=>{const b=$('stest');b.disabled=true;try{await soundTest()}catch(e){setHint('Sound test could not use the microphone ('+((e&&(e.message||e.name))||'error')+').',true)}b.disabled=false};
 const DEMO=['kick','hat','snare','hat','kick','kick','snare','hat'];let demoI=0;
 setInterval(()=>{if(!$('intro').hidden){const id=DEMO[demoI++%DEMO.length];animate(id,id==='hat'?.5:.8)}},280);
-window.__bd={processPose,sticks,log,PMAP,dbg,calib:()=>calib,setCalib:c=>calib=c,toKit:(x,y)=>[(x-CX)/S,(y-CY)/S],X,Y};
+if(RX)startReceiver();
+else if(QS.get('link')){$('tvCode').value=QS.get('link').toUpperCase().slice(0,4);$('tvBox').hidden=false;$('goTv').hidden=true}
+window.__bd={processPose,sticks,log,PMAP,dbg,net,startRemote,soundTest,calib:()=>calib,setCalib:c=>calib=c,toKit:(x,y)=>[(x-CX)/S,(y-CY)/S],X,Y};
 resize();
 if(document.fonts&&document.fonts.load)Promise.all([document.fonts.load('40px Pacifico'),document.fonts.load('40px "Bowlby One"')]).then(build).catch(()=>{});
 requestAnimationFrame(frame);

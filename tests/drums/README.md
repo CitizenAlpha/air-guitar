@@ -46,3 +46,11 @@ node tests/drums/tvcheck.mjs     # TV page at 1920x1080 + phone page, paired loc
 ```
 
 Opens the TV check page and the phone page in headless Chromium, pairs them through a local PeerServer (the live pages use the free PeerJS cloud server), and checks: pairing, WebRTC and WebSocket presence, sound on with OK, the no-resend data channel, round-trip measurement shown on the TV, the beep test and the reported network path. Numbers here are from one machine talking to itself, not from a real TV or phone.
+
+## TV mode (`/drums/?tv` on the TV, Play on a TV on the phone)
+
+```
+node tests/drums/tvmode.mjs      # TV page at 1280x720 @1.5 (the Hisense's browser size) + phone page, paired locally
+```
+
+Checks: `/tv` opens the receiver; code and QR shown; OK turns sound on; QR pre-fills the code on the phone; linking hides the pairing screen; phone messages show on the TV; one simulated stroke per drum on the phone sounds once on the TV in the same order (each hit is sent three times, repeats dropped); stick positions arrive and are drawn; link round trip measured; the TV returns to pairing within about 4 s when the phone disappears. `?nocam` on the phone links without starting the camera (tests only).
