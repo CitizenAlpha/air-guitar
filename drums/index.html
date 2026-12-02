@@ -305,12 +305,20 @@ function finishCalib(){if(cacc&&cacc.n>4){calib={u0:cacc.u/cacc.n,v0:cacc.v/cacc
 async function startCamera(){
   initAudio();
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nocam');
-  setHint('Starting camera…');
-  const stream=await navigator.mediaDevices.getUserMedia({video:OPT.res?{facingMode:'user',width:{ideal:Math.round(OPT.res*16/9)},height:{ideal:OPT.res},frameRate:{ideal:30}}:{facingMode:'user',width:{ideal:960},height:{ideal:540}},audio:false});
+  stage('Starting camera…');
+  const CAMWAIT=+QS.get('camwait')||20000;
+  const timeout=(p,ms,what)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>{const e=new Error(what);e.name='CamTimeout';rej(e)},ms))]);
+  const gum=navigator.mediaDevices.getUserMedia({video:OPT.res?{facingMode:'user',width:{ideal:Math.round(OPT.res*16/9)},height:{ideal:OPT.res},frameRate:{ideal:30}}:{facingMode:'user',width:{ideal:960},height:{ideal:540}},audio:false});
+  let stream;
+  try{stream=await timeout(gum,CAMWAIT,'camera did not start')}
+  catch(e){gum.then(s=>s.getTracks().forEach(t=>t.stop())).catch(()=>{});throw e}
+  let tick=0;
   try{
-    video=document.createElement('video');video.setAttribute('playsinline','');video.playsInline=true;video.muted=true;video.srcObject=stream;await video.play();
+    video=document.createElement('video');video.setAttribute('playsinline','');video.playsInline=true;video.muted=true;video.srcObject=stream;
+    stage('Waiting for the camera picture…');await timeout(video.play(),8000,'camera picture did not arrive');
     if(!landmarker){
-      setHint('Loading body tracking (about 15 MB, first time only)…');
+      const t0=Date.now(),msg=()=>{const n=Math.round((Date.now()-t0)/1000);stage('Loading body tracking, first time about 15 MB… '+n+' s'+(n>45?' (slow: keep waiting or reload)':''))};
+      msg();tick=setInterval(msg,1000);
       const V='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
       const{FilesetResolver,PoseLandmarker}=await import(V+'/vision_bundle.mjs');
       const fs=await FilesetResolver.forVisionTasks(V+'/wasm');
@@ -318,14 +326,17 @@ async function startCamera(){
       if(OPT.delegate==='CPU'){landmarker=await PoseLandmarker.createFromOptions(fs,opts('CPU'));dbg.delegate='CPU'}
       else try{landmarker=await PoseLandmarker.createFromOptions(fs,opts('GPU'));dbg.delegate='GPU'}catch(_){landmarker=await PoseLandmarker.createFromOptions(fs,opts('CPU'));dbg.delegate='CPU'}
     }
-  }catch(e){stream.getTracks().forEach(t=>t.stop());throw e}
+  }catch(e){clearInterval(tick);stream.getTracks().forEach(t=>t.stop());throw e}
+  clearInterval(tick);
   camOn=true;lastPose=performance.now();dbgVideo();$('cam').setAttribute('aria-pressed','true');$('cam').textContent='Camera on';$('recal').disabled=false;
   if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{});
   startCalib();
 }
 function stopCamera(){if(video&&video.srcObject)video.srcObject.getTracks().forEach(t=>t.stop());camOn=false;calibT=0;sticks.forEach(s=>s.vis=false);pipPose=null;
   $('cam').setAttribute('aria-pressed','false');$('cam').textContent='Camera';$('recal').disabled=true;setHint('Camera off. Tap the drums to play.')}
+function stage(t){setHint(t);if(!$('intro').hidden)$('goCam').textContent=t}
 function camErr(e){
+  if(e&&e.name==='CamTimeout')return 'The '+e.message+'. Close other tabs or apps using the camera, allow camera access if asked, then try again.';
   if(e&&(e.name==='NotFoundError'||e.name==='OverconstrainedError'))return 'No front camera was found on this device. Tap the drums to play instead.';
   if(e&&(e.name==='NotAllowedError'||e.name==='SecurityError'||e.message==='nocam'))return window.top!==window.self?'The camera is blocked inside this app. Open the link in Safari or Chrome to drum with the camera.':'Camera access was refused. Allow the camera for this site in your browser settings, then try again.';
   return 'Body tracking could not start ('+((e&&(e.message||e.name))||'unknown error')+'). Check your connection and try again.';

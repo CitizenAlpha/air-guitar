@@ -25,7 +25,7 @@ const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '1
 const URL = `http://127.0.0.1:${port}/drums/`;
 for (let i = 0; i < 50; i++) { try { await fetch(URL); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
 
-const browser = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+const browser = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 const VIEWPORTS = [
   { name: 'laptop', viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
   { name: 'iphone-landscape', viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
@@ -236,6 +236,28 @@ await ctx.close();
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await p.goto(URL + (QARG ? '?' + QARG : '')); await p.waitForTimeout(1200);
   check('no overlay without ?debug', !(await p.evaluate(() => !!document.getElementById('bd-debug'))));
+  await c.close();
+}
+{ // camera start never hangs silently: a camera that never answers gives a clear message
+  const c = await browser.newContext(); const p = await c.newPage();
+  await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await p.addInitScript(() => { navigator.mediaDevices.getUserMedia = () => new Promise(() => {}); });
+  await p.goto(URL + '?camwait=1500'); await p.click('#goCam');
+  await p.waitForTimeout(300); const during = await p.textContent('#goCam');
+  await p.waitForTimeout(2000); const err = await p.textContent('#err'), btn = await p.textContent('#goCam');
+  check('camera that never answers: progress shown, then a clear message', /Starting camera/.test(during) && /camera did not start.*Close other tabs/.test(err) && btn === 'Start with camera', `"${during}" then "${err.slice(0, 70)}…"`);
+  await c.close();
+}
+{ // fake camera works, tracking download blocked: shows the loading timer, then an error
+  const c = await browser.newContext({ permissions: ['camera'] }); const p = await c.newPage();
+  await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await p.route(/cdn\.jsdelivr\.net|storage\.googleapis\.com/, r => setTimeout(() => r.abort(), 2500));
+  await p.goto(URL); await p.click('#goCam');
+  await p.waitForFunction(() => /Loading body tracking/.test(document.getElementById('goCam').textContent), null, { timeout: 8000 }).catch(() => {});
+  await p.waitForTimeout(1600); const mid = await p.textContent('#goCam');
+  await p.waitForFunction(() => document.getElementById('err').textContent.length > 0, null, { timeout: 15000 }).catch(() => {});
+  const err = await p.textContent('#err');
+  check('camera starts, download fails: timer shown, then an error', /Loading body tracking.* [1-9]\d* s/.test(mid) && /could not start/.test(err), `"${mid}" then "${err.slice(0, 60)}…"`);
   await c.close();
 }
 await browser.close(); server.kill();
