@@ -1,4 +1,4 @@
-// Ba-Dum test runner. Usage: node tests/drums/run.mjs [--quick] [--no-maps]
+// Ba-Dum test runner. Usage: node tests/drums/run.mjs [--quick] [--no-maps] [--query=hit=peak]
 // Serves the repo with python3 -m http.server, drives /drums/ in headless Chromium (SwiftShader),
 // feeds simulated poses through window.__bd.processPose and writes screenshots + report to tests/drums/out/.
 import { createRequire } from 'module';
@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 let pw; try { pw = require('playwright'); } catch { pw = require(join(execSync('npm root -g').toString().trim(), 'playwright')); }
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOT = resolve(HERE, '../..'), OUT = join(HERE, 'out');
+const QARG = (process.argv.find(a => a.startsWith('--query=')) || '').slice(8);
 const QUICK = process.argv.includes('--quick'), MAPS = !process.argv.includes('--no-maps') && !QUICK;
 rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true });
 
@@ -37,7 +38,7 @@ async function openPage(vp) {
   await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort()); // no external network here; fallback fonts
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  await page.goto(URL);
+  await page.goto(URL + (QARG ? '?' + QARG : ''));
   await page.waitForFunction(() => window.__bd);
   await page.addScriptTag({ path: join(HERE, 'sim.js') });
   return { ctx, page, errors };
@@ -219,7 +220,7 @@ await ctx.close();
   const p = await c.newPage(), errs = [];
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   p.on('pageerror', e => errs.push(String(e)));
-  await p.goto(URL + '?debug'); await p.tap('#goTouch'); await p.waitForTimeout(1300);
+  await p.goto(URL + '?debug' + (QARG ? '&' + QARG : '')); await p.tap('#goTouch'); await p.waitForTimeout(1300);
   const txt = await p.evaluate(() => (document.getElementById('bd-debug') || {}).textContent || '');
   // MediaPipe's WebAssembly glue looks up names like dbg() globally; element ids become globals too
   const clash = await p.evaluate(names => names.filter(n => { try { return (0, eval)('typeof ' + n) !== 'undefined'; } catch { return false; } }),
@@ -233,7 +234,7 @@ await ctx.close();
 { // without ?debug there is no overlay
   const c = await browser.newContext(); const p = await c.newPage();
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-  await p.goto(URL); await p.waitForTimeout(1200);
+  await p.goto(URL + (QARG ? '?' + QARG : '')); await p.waitForTimeout(1200);
   check('no overlay without ?debug', !(await p.evaluate(() => !!document.getElementById('bd-debug'))));
   await c.close();
 }

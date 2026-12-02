@@ -249,6 +249,8 @@ addEventListener('keydown',e=>{if(e.repeat||e.target.tagName==='SELECT')return;c
 
 /* ---------- camera + body tracking ---------- */
 let landmarker=null,video=null,camOn=false,lastVT=-1,lastPose=0,pipPose=null,SW=0;
+/* test switches, all off by default: ?delegate=cpu|gpu &res=360|480 &hit=peak &frames=rvfc */
+const QS=new URLSearchParams(location.search),OPT={delegate:(QS.get('delegate')||'').toUpperCase(),res:+QS.get('res')||0,peak:QS.get('hit')==='peak',rvfc:QS.get('frames')==='rvfc'};
 let calib={u0:0,v0:1.3},calibT=0,cacc=null;
 const AX=2.1,AY=1.2,STICK=1.15,TH=3,BASE=25*Math.PI/180;
 const mk=()=>({vis:false,seen:0,gx:0,gy:0,tx:0,ty:0,px:0,py:0,vy:0,gvy:0,ready:true,armed:false,peak:0,last:0,zone:null});
@@ -271,7 +273,7 @@ function updStick(st,a,now,side){
   if(st.armed){
     let fire=null,done=false;
     if(z&&z!==st.zone&&st.vy>TH){fire=z;done=true}
-    else if(st.vy<1){fire=pieceAt(st.px,st.py)||z||nearest(st.px,st.py,1.9);done=true}
+    else if(st.vy<1||(OPT.peak&&st.vy<st.peak*.75)){fire=pieceAt(st.px,st.py)||z||nearest(st.px,st.py,1.9);done=true}
     if(done){if(fire){hit(fire.id,clamp((st.peak-2)/9,.3,1),X(tx),Y(ty));dbg.hitLag.push(now-st.pt)}st.armed=false;st.ready=false;st.peak=0;st.last=now}
   }
   st.zone=z;
@@ -281,8 +283,9 @@ function updFoot(f,p,now){
   const y=p.y/SW,fresh=now-f.seen<250,dt=fresh?Math.max(.012,(now-f.seen)/1000):1;
   f.vy=fresh?f.vy*.4+((y-f.y)/dt)*.6:0;f.y=y;f.seen=now;
   if(!fresh)return;
-  if(f.vy>2.2){f.armed=true;f.peak=Math.max(f.peak,f.vy)}
-  else if(f.armed&&f.vy<.4){hit('kick',clamp(f.peak/6,.45,1));f.armed=false;f.peak=0}
+  const decel=OPT.peak&&f.armed&&f.vy<f.peak*.75;
+  if(f.vy>2.2&&!decel){f.armed=true;f.peak=Math.max(f.peak,f.vy)}
+  else if(f.armed&&(f.vy<.4||decel)){hit('kick',clamp(f.peak/6,.45,1));f.armed=false;f.peak=0}
 }
 function processPose(lm,vw,vh,now){
   const P=i=>{const q=lm[i];return{x:(1-q.x)*vw,y:q.y*vh,v:q.visibility==null?1:q.visibility}};
@@ -303,7 +306,7 @@ async function startCamera(){
   initAudio();
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nocam');
   setHint('Starting camera…');
-  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:960},height:{ideal:540}},audio:false});
+  const stream=await navigator.mediaDevices.getUserMedia({video:OPT.res?{facingMode:'user',width:{ideal:Math.round(OPT.res*16/9)},height:{ideal:OPT.res},frameRate:{ideal:30}}:{facingMode:'user',width:{ideal:960},height:{ideal:540}},audio:false});
   try{
     video=document.createElement('video');video.setAttribute('playsinline','');video.playsInline=true;video.muted=true;video.srcObject=stream;await video.play();
     if(!landmarker){
@@ -312,7 +315,8 @@ async function startCamera(){
       const{FilesetResolver,PoseLandmarker}=await import(V+'/vision_bundle.mjs');
       const fs=await FilesetResolver.forVisionTasks(V+'/wasm');
       const opts=dg=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:dg},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.5,minPosePresenceConfidence:.5,minTrackingConfidence:.5});
-      try{landmarker=await PoseLandmarker.createFromOptions(fs,opts('GPU'));dbg.delegate='GPU'}catch(_){landmarker=await PoseLandmarker.createFromOptions(fs,opts('CPU'));dbg.delegate='CPU'}
+      if(OPT.delegate==='CPU'){landmarker=await PoseLandmarker.createFromOptions(fs,opts('CPU'));dbg.delegate='CPU'}
+      else try{landmarker=await PoseLandmarker.createFromOptions(fs,opts('GPU'));dbg.delegate='GPU'}catch(_){landmarker=await PoseLandmarker.createFromOptions(fs,opts('CPU'));dbg.delegate='CPU'}
     }
   }catch(e){stream.getTracks().forEach(t=>t.stop());throw e}
   camOn=true;lastPose=performance.now();dbgVideo();$('cam').setAttribute('aria-pressed','true');$('cam').textContent='Camera on';$('recal').disabled=false;
@@ -327,8 +331,9 @@ function camErr(e){
   return 'Body tracking could not start ('+((e&&(e.message||e.name))||'unknown error')+'). Check your connection and try again.';
 }
 function track(now){
-  if(!camOn||!landmarker||video.readyState<2||video.currentTime===lastVT)return;
-  lastVT=video.currentTime;let r;const ti=performance.now();try{r=landmarker.detectForVideo(video,now)}catch(_){return}
+  const byCb=OPT.rvfc&&!!video&&!!video.requestVideoFrameCallback;
+  if(!camOn||!landmarker||video.readyState<2||(byCb?!dbg.fresh:video.currentTime===lastVT))return;
+  dbg.fresh=false;lastVT=video.currentTime;let r;const ti=performance.now();try{r=landmarker.detectForVideo(video,now)}catch(_){return}
   dbg.infer.push(performance.now()-ti);dbg.tracked++;
   const lm=r&&r.landmarks&&r.landmarks[0];pipPose=lm||null;if(!lm)dbg.lost++;
   if(lm&&processPose(lm,video.videoWidth,video.videoHeight,now))lastPose=now;
@@ -418,8 +423,8 @@ function frame(now){
 
 /* ---------- ?debug speed overlay ---------- */
 const DEBUG=/[?&]debug\b/.test(location.search);
-const dbg={delegate:'',infer:[],hitLag:[],tracked:0,lost:0,presented:0,el:null};
-function dbgVideo(){if(!video||!video.requestVideoFrameCallback)return;const f=(t,m)=>{dbg.presented=m.presentedFrames;if(camOn)video.requestVideoFrameCallback(f)};video.requestVideoFrameCallback(f)}
+const dbg={delegate:'',infer:[],hitLag:[],tracked:0,lost:0,presented:0,fresh:false,el:null};
+function dbgVideo(){if(!video||!video.requestVideoFrameCallback)return;const f=(t,m)=>{dbg.presented=m.presentedFrames;dbg.fresh=true;if(camOn)video.requestVideoFrameCallback(f)};video.requestVideoFrameCallback(f)}
 if(DEBUG){
   const el=dbg.el=document.createElement('pre');el.id='bd-debug';
   el.style.cssText='position:fixed;left:8px;bottom:8px;z-index:6;margin:0;padding:8px 10px;font:12px/1.35 ui-monospace,Menlo,monospace;color:#fbf3e6;background:rgba(0,0,0,.72);border-radius:8px;pointer-events:none;white-space:pre';
@@ -440,7 +445,8 @@ if(DEBUG){
       'inference ms '+med(inf)+' median, '+p95(inf)+' p95',
       'no body      '+dbg.lost+' frames',
       'hit after peak ms '+med(dbg.hitLag)+' median, '+p95(dbg.hitLag)+' p95 ('+dbg.hitLag.length+' hits)',
-      'screen '+W+'x'+H+' dpr '+DPR
+      'screen '+W+'x'+H+' dpr '+DPR.toFixed(2),
+      'switches '+([OPT.delegate&&'delegate='+OPT.delegate.toLowerCase(),OPT.res&&'res='+OPT.res,OPT.peak&&'hit=peak',OPT.rvfc&&'frames=rvfc'].filter(Boolean).join(' ')||'none (default)')
     ].join('\n');
   },1000);
 }
