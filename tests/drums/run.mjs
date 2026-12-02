@@ -220,7 +220,11 @@ await ctx.close();
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   p.on('pageerror', e => errs.push(String(e)));
   await p.goto(URL + '?debug'); await p.tap('#goTouch'); await p.waitForTimeout(1300);
-  const txt = await p.evaluate(() => (document.getElementById('dbg') || {}).textContent || '');
+  const txt = await p.evaluate(() => (document.getElementById('bd-debug') || {}).textContent || '');
+  // MediaPipe's WebAssembly glue looks up names like dbg() globally; element ids become globals too
+  const clash = await p.evaluate(names => names.filter(n => { try { return (0, eval)('typeof ' + n) !== 'undefined'; } catch { return false; } }),
+    ['dbg', 'out', 'Module', 'abort', 'assert', 'printErr', 'readAsync', 'quit_', 'run', 'ready', 'wasmMemory', 'wasmBinary', 'HEAP8', 'HEAPU8', 'HEAP32', 'HEAPF32', 'UTF8ToString', 'stackSave', 'callMain', 'locateFile', 'scriptDirectory', 'thisProgram', 'arguments_', 'moduleOverrides', 'ENVIRONMENT_IS_WEB', 'ENVIRONMENT_IS_WORKER', 'ENVIRONMENT_IS_NODE']);
+  check('?debug: no page globals clash with MediaPipe names', !clash.length, clash.join(', '));
   check('?debug shows the speed overlay', /tracked fps/.test(txt) && /inference ms/.test(txt), txt.split('\n')[0]);
   await p.screenshot({ path: join(OUT, 'iphone-landscape-5-debug.png') });
   check('?debug: no page errors', !errs.length, errs.slice(0, 3).join(' | '));
@@ -230,7 +234,7 @@ await ctx.close();
   const c = await browser.newContext(); const p = await c.newPage();
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await p.goto(URL); await p.waitForTimeout(1200);
-  check('no overlay without ?debug', !(await p.evaluate(() => !!document.getElementById('dbg'))));
+  check('no overlay without ?debug', !(await p.evaluate(() => !!document.getElementById('bd-debug'))));
   await c.close();
 }
 await browser.close(); server.kill();
