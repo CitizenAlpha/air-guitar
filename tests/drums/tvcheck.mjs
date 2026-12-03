@@ -36,6 +36,9 @@ check('TV page: WebRTC and WebSocket present', /^PASS/.test(tvState.r.rtc) && /^
 check('TV page: QR code points at the phone page', tvState.url.includes('/drums/tvcheck/phone.html?c=' + tvState.code), tvState.url);
 check('TV page: sound turns on with OK', /^PASS/.test(tvState.r.audio), tvState.r.audio);
 console.log('INFO  TV drawing speed (headless, software rendering, not the real TV):', tvState.r.canvas);
+await tv.waitForFunction(() => /PASS|FAIL|fps/.test(window.__tvcheck.results.webgl || ''), null, { timeout: 15000 }).catch(() => {});
+console.log('INFO  TV 3D (headless, software rendering, not the real TV):', (await tv.evaluate(() => window.__tvcheck.results.webgl)) || 'no result');
+check('TV page: 3D check reports a result', /fps|no WebGL/.test((await tv.evaluate(() => window.__tvcheck.results.webgl)) || ''));
 await tv.screenshot({ path: join(OUT, 'tvcheck-tv-1080p-waiting.png') });
 
 const phCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });

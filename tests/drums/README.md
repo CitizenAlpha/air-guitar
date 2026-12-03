@@ -54,3 +54,8 @@ node tests/drums/tvmode.mjs      # TV page at 1280x720 @1.5 (the Hisense's brows
 ```
 
 Checks: `/tv` opens the receiver; code and QR shown; OK turns sound on; QR pre-fills the code on the phone; linking hides the pairing screen; phone messages show on the TV; one simulated stroke per drum on the phone sounds once on the TV in the same order (each hit is sent three times, repeats dropped); stick positions arrive and are drawn; link round trip measured; the TV returns to pairing within about 4 s when the phone disappears. `?nocam` on the phone links without starting the camera (tests only).
+
+## Hand check (`/drums/handcheck/`) and the TV 3D check
+
+- `run.mjs` checks the hand page's open/fist classifier on synthetic hands, and that a blocked tracking download ends in a clear message. Real accuracy at sofa distance can only be measured on a phone.
+- `tvcheck.mjs` reports the TV page's new 3D (WebGL) row. Headless numbers are software rendering, not a real TV.

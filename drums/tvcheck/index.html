@@ -50,7 +50,7 @@ canvas#load{position:fixed;inset:0;width:100%;height:100%;z-index:-1;opacity:.25
   function row(key, label) { var tr = document.createElement('tr'); tr.innerHTML = '<td>' + label + '</td><td class="wait">checking…</td>'; $('t').appendChild(tr); rows[key] = tr.children[1]; }
   function set(key, ok, text) { var c = rows[key]; c.className = ok === true ? 'ok' : ok === false ? 'bad' : 'wait'; c.textContent = (ok === true ? 'PASS  ' : ok === false ? 'FAIL  ' : '') + text; results[key] = (ok === true ? 'PASS ' : ok === false ? 'FAIL ' : '') + text; }
   var results = {};
-  [['screen', 'Screen'], ['canvas', 'Drawing speed'], ['audio', 'Web Audio'], ['ws', 'WebSocket'], ['rtc', 'WebRTC'], ['ice', 'Network paths'], ['signal', 'Pairing server'], ['phone', 'Phone link'], ['path', 'Link path'], ['rtt', 'Round trip'], ['beep', 'Beep test']].forEach(function (r) { row(r[0], r[1]); });
+  [['screen', 'Screen'], ['canvas', 'Drawing speed'], ['webgl', '3D (WebGL)'], ['audio', 'Web Audio'], ['ws', 'WebSocket'], ['rtc', 'WebRTC'], ['ice', 'Network paths'], ['signal', 'Pairing server'], ['phone', 'Phone link'], ['path', 'Link path'], ['rtt', 'Round trip'], ['beep', 'Beep test']].forEach(function (r) { row(r[0], r[1]); });
   $('ua').textContent = navigator.userAgent;
   set('screen', true, innerWidth + 'x' + innerHeight + ' CSS px, pixel ratio ' + (window.devicePixelRatio || 1) + ' (' + Math.round(innerWidth * (devicePixelRatio || 1)) + 'x' + Math.round(innerHeight * (devicePixelRatio || 1)) + ' device px)');
   set('phone', null, 'waiting for a phone');
@@ -102,10 +102,49 @@ canvas#load{position:fixed;inset:0;width:100%;height:100%;z-index:-1;opacity:.25
       for (var k = 0; k < 200; k++) { c.fillStyle = 'rgba(255,236,200,.6)'; c.fillRect(Math.random() * W, Math.random() * H, 3, 3); }
       n++;
       if (now - t0 < 4000) requestAnimationFrame(f);
-      else { var fps = n * 1000 / (now - t0); set('canvas', fps >= 50 ? true : fps >= 28 ? null : false, Math.round(fps) + ' fps drawing a full-screen kit-like scene at ' + cv.width + 'x' + cv.height + (fps >= 50 ? '' : fps >= 28 ? ' (usable, not smooth)' : ' (too slow)')); }
+      else { setTimeout(webglTest, 300); var fps = n * 1000 / (now - t0); set('canvas', fps >= 50 ? true : fps >= 28 ? null : false, Math.round(fps) + ' fps drawing a full-screen kit-like scene at ' + cv.width + 'x' + cv.height + (fps >= 50 ? '' : fps >= 28 ? ' (usable, not smooth)' : ' (too slow)')); }
     }
     requestAnimationFrame(f);
   })();
+
+  // 3D: a spinning, lit, pottery-like mesh (about 66,000 triangles) drawn full screen for 4 s
+  function webglTest() {
+    var cv = document.createElement('canvas'), d = Math.min(window.devicePixelRatio || 1, 2);
+    cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:-1;opacity:.35';
+    cv.width = Math.round(innerWidth * d); cv.height = Math.round(innerHeight * d); document.body.appendChild(cv);
+    var gl = cv.getContext('webgl2', { antialias: true }), ver = 2;
+    if (!gl) { gl = cv.getContext('webgl', { antialias: true }) || cv.getContext('experimental-webgl'); ver = 1; }
+    if (!gl) { set('webgl', false, 'no WebGL: 3D pottery or sculpting would need another route'); cv.remove(); return; }
+    var info = '', ext = gl.getExtension('WEBGL_debug_renderer_info');
+    if (ext) info = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '').slice(0, 60);
+    var SEG = 256, RINGS = 129, pos = [], nor = [], idx = [];
+    for (var j = 0; j < RINGS; j++) {
+      var y = j / (RINGS - 1), r = .35 + .18 * Math.sin(y * 5.5) + .08 * Math.sin(y * 17), dr = (.18 * 5.5 * Math.cos(y * 5.5) + .08 * 17 * Math.cos(y * 17)) / (RINGS - 1) * (RINGS - 1);
+      for (var i = 0; i < SEG; i++) { var a = i / SEG * 6.2832, c = Math.cos(a), s = Math.sin(a); pos.push(r * c, y * 1.4 - .7, r * s); var nl = Math.hypot(1, dr); nor.push(c / nl, -dr / nl, s / nl); }
+    }
+    for (var j2 = 0; j2 < RINGS - 1; j2++) for (var i2 = 0; i2 < SEG; i2++) { var a0 = j2 * SEG + i2, a1 = j2 * SEG + (i2 + 1) % SEG, b0 = a0 + SEG, b1 = a1 + SEG; idx.push(a0, b0, a1, a1, b0, b1); }
+    var sh = function (type, src) { var o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+    var prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, 'attribute vec3 p;attribute vec3 n;uniform float t;uniform float asp;varying vec3 vn;void main(){float c=cos(t),s=sin(t);vec3 q=vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);vn=vec3(c*n.x+s*n.z,n.y,-s*n.x+c*n.z);gl_Position=vec4(q.x/asp*1.2,q.y*1.2,q.z*.5,1.0);}'));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec3 vn;void main(){float l=max(dot(normalize(vn),normalize(vec3(.4,.6,.7))),0.0);gl_FragColor=vec4(vec3(.62,.36,.22)*(.25+.85*l),1.0);}'));
+    gl.linkProgram(prog); gl.useProgram(prog);
+    var buf = function (data, loc) { var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); var l = gl.getAttribLocation(prog, loc); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 0, 0); };
+    buf(pos, 'p'); buf(nor, 'n');
+    var ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    var big = ver === 2 || gl.getExtension('OES_element_index_uint'); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, big ? new Uint32Array(idx) : new Uint16Array(idx.slice(0, 65535 - 65535 % 3)), gl.STATIC_DRAW);
+    var count = big ? idx.length : 65535 - 65535 % 3, type = big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+    gl.enable(gl.DEPTH_TEST); gl.viewport(0, 0, cv.width, cv.height);
+    var tl = gl.getUniformLocation(prog, 't'), al = gl.getUniformLocation(prog, 'asp'), n = 0, t0 = performance.now();
+    function f(now) {
+      gl.clearColor(.08, .05, .04, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.uniform1f(tl, now / 600); gl.uniform1f(al, cv.width / cv.height); gl.drawElements(gl.TRIANGLES, count, type, 0); n++;
+      if (now - t0 < 4000) requestAnimationFrame(f);
+      else { var fps = n * 1000 / (now - t0), err = gl.getError();
+        set('webgl', err === 0 && fps >= 50 ? true : err === 0 && fps >= 28 ? null : false, 'WebGL ' + ver + ', ' + Math.round(fps) + ' fps spinning a ' + Math.round(count / 3 / 1000) + 'k-triangle pot at ' + cv.width + 'x' + cv.height + (info ? ' (' + info + ')' : '') + (err ? ', GL error ' + err : ''));
+        cv.remove(); }
+    }
+    requestAnimationFrame(f);
+  }
 
   // Pairing and link
   var code = BD.newCode(); $('code').textContent = code;

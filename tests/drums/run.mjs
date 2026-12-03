@@ -260,6 +260,27 @@ await ctx.close();
   check('camera starts, download fails: timer shown, then an error', /Loading body tracking.* [1-9]\d* s/.test(mid) && /could not start/.test(err), `"${mid}" then "${err.slice(0, 60)}…"`);
   await c.close();
 }
+{ // hand check page: open/fist classifier on synthetic hands, and a clear message when tracking cannot load
+  const c = await browser.newContext({ permissions: ['camera'] }); const p = await c.newPage(), errs = [];
+  p.on('pageerror', e => errs.push(String(e)));
+  await p.route(/cdn\.jsdelivr\.net|storage\.googleapis\.com/, r => r.abort());
+  await p.goto(URL.replace('/drums/', '/drums/handcheck/'));
+  const cls = await p.evaluate(() => {
+    // 21 landmarks: wrist 0; per finger knuckle (MCP), two joints, tip. Open = fingers straight up; fist = tips curled back near the knuckles.
+    const hand = curl => { const lm = Array.from({ length: 21 }, () => ({ x: .5, y: .5, z: 0 })); lm[0] = { x: .5, y: .8, z: 0 };
+      [[1, .42], [5, .45], [9, .5], [13, .55], [17, .6]].forEach(([b, x], f) => { for (let k = 0; k < 4; k++) { const up = f === 0 ? .04 * (k + 1) : .12 + .06 * k * (1 - curl) - (curl && k === 3 ? .02 : 0); lm[b + k] = { x: x + (f === 0 ? -.03 * k : 0), y: .8 - (k === 0 ? .12 : up + (curl ? 0 : .06)), z: 0 }; } });
+      return lm; };
+    const o = __hc.handRatio(hand(0), 640, 480), f = __hc.handRatio(hand(1), 640, 480);
+    return { open: __hc.classify(o), fist: __hc.classify(f), ro: o.ratio.toFixed(2), rf: f.ratio.toFixed(2) };
+  });
+  check('hand check: classifier tells a synthetic open hand from a fist', cls.open === 'open' && cls.fist === 'fist', `open ratio ${cls.ro}, fist ratio ${cls.rf}`);
+  await p.click('#go');
+  await p.waitForFunction(() => /Could not start/.test(document.getElementById('st').textContent), null, { timeout: 15000 }).catch(() => {});
+  check('hand check: tracking that cannot load gives a clear message', /Could not start/.test(await p.textContent('#st')), await p.textContent('#st'));
+  check('hand check: no page errors', !errs.length, errs.slice(0, 2).join(' | '));
+  await p.screenshot({ path: join(OUT, 'handcheck.png') });
+  await c.close();
+}
 await browser.close(); server.kill();
 
 const failed = results.filter(r => !r.ok);

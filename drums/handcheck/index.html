@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hand check: open hand or fist from the sofa</title>
+<style>
+html,body{margin:0;background:#140d0b;color:#fbf3e6;font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 14px 30px}
+h1{font-size:24px;margin:0 0 6px}
+.dim{color:#d1c2ad;font-size:15px}
+button{font:600 18px system-ui,sans-serif;min-height:52px;padding:0 18px;border-radius:12px;border:0;background:#9d1f33;color:#fff;margin:6px 6px 6px 0}
+button.alt{background:#3a2a24}
+button:disabled{opacity:.45}
+#stage{position:relative;margin:10px 0}
+#view{width:100%;border-radius:12px;background:#000;display:block}
+#big{position:absolute;left:0;right:0;top:8px;text-align:center;font:800 clamp(34px,9vw,64px)/1.1 system-ui,sans-serif;text-shadow:0 2px 12px #000}
+#big small{display:block;font-size:.45em;font-weight:600}
+pre{white-space:pre-wrap;background:#241814;border-radius:10px;padding:12px;font-size:13px}
+label{font-size:15px;margin-right:12px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Hand check</h1>
+  <p class="dim">Tests whether the phone can tell an <b>open hand</b> from a <b>fist</b> at sofa distance. Prop the phone where it would sit by the TV, tap Start, then sit where you would play. A voice tells you what to do. Takes about 40 seconds. Nothing is recorded or uploaded.</p>
+  <div>
+    <button id="go">Start</button>
+    <button id="copy" class="alt" disabled>Copy results</button>
+    <label><input type="checkbox" id="hd"> Sharper camera (1080p, slower)</label>
+  </div>
+  <div id="stage"><canvas id="view" width="640" height="360"></canvas><div id="big"></div></div>
+  <p id="st" class="dim">Not started.</p>
+  <pre id="out">Results appear here.</pre>
+</main>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var V = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  var HAND = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+  var POSE = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+  var video, handV, handI, pose, crop = document.createElement('canvas'), cctx = crop.getContext('2d'), view = $('view'), vctx = view.getContext('2d');
+  crop.width = crop.height = 256;
+  var running = false, frameN = 0, lastVT = -1, stage = null, stats = {}, drawHands = [];
+  var STAGES = [
+    { id: 'ready', say: 'Sit where you would play, facing the TV. Hold both hands out in front of you.', big: 'Get ready', ms: 7000 },
+    { id: 'open1', want: 'open', say: 'Open hands. Fingers spread, palms to the TV.', big: 'OPEN hands', ms: 6000 },
+    { id: 'fist1', want: 'fist', say: 'Now make fists.', big: 'FISTS', ms: 6000 },
+    { id: 'open2', want: 'open', say: 'Open again.', big: 'OPEN', ms: 6000 },
+    { id: 'fist2', want: 'fist', say: 'Fists again.', big: 'FISTS', ms: 6000 },
+    { id: 'move', want: 'any', say: 'Now move your hands around slowly, opening and closing.', big: 'Move and grab', ms: 6000 }
+  ];
+  function say(t) { try { speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(t); u.rate = 1; speechSynthesis.speak(u); } catch (e) {} }
+  function st(t) { $('st').textContent = t; }
+
+  // Open or fist from 21 hand landmarks: fingertips far from the wrist = open, curled in = fist.
+  // ratio = mean(tip-to-wrist) / mean(knuckle-to-wrist); about 1.8+ open, about 1.1 fist. Threshold is an estimate, reported raw too.
+  var THR = 1.45;
+  function handRatio(lm, w, h) {
+    var d = function (a, b) { return Math.hypot((a.x - b.x) * w, (a.y - b.y) * h); };
+    var wr = lm[0], tips = [8, 12, 16, 20], mcps = [5, 9, 13, 17], t = 0, m = 0;
+    for (var i = 0; i < 4; i++) { t += d(lm[tips[i]], wr); m += d(lm[mcps[i]], wr); }
+    return { ratio: t / Math.max(1e-6, m), sizePx: d(lm[9], wr) };
+  }
+  function classify(r) { return r.ratio >= THR ? 'open' : 'fist'; }
+  window.__hc = { handRatio: handRatio, classify: classify, THR: THR };
+
+  function rec(mode, key, v) { var s = stats[mode] = stats[mode] || {}; var k = s[key] = s[key] || []; k.push(v); }
+  function noteFrame(mode, hands, ms, w, h) {
+    if (!stage || !stage.want) return;
+    var id = stage.id, rel = performance.now() - stage.t0;
+    if (rel < 1500) return; // settling time after each instruction
+    rec(mode, id + ':frames', 1); rec(mode, 'ms', ms);
+    rec(mode, id + ':hands', hands.length);
+    hands.forEach(function (r) {
+      var c = classify(r); rec(mode, 'size', r.sizePx); rec(mode, id + ':ratio', r.ratio);
+      if (stage.want !== 'any') rec(mode, id + ':correct', c === stage.want ? 1 : 0);
+    });
+  }
+  function summary() {
+    var L = [], sum = function (a) { return (a || []).reduce(function (x, y) { return x + y; }, 0); }, avg = function (a) { return a && a.length ? sum(a) / a.length : 0; };
+    var med = function (a) { if (!a || !a.length) return 0; var s = a.slice().sort(function (x, y) { return x - y; }); return s[s.length >> 1]; };
+    L.push('Hand check, ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC');
+    L.push('Phone: ' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 110));
+    L.push('Camera: ' + (video ? video.videoWidth + 'x' + video.videoHeight : '-') + '   open/fist threshold ' + THR);
+    if (stats.body) L.push('Body seen in ' + Math.round(100 * avg(stats.body.seen)) + '% of frames, shoulder width median ' + Math.round(med(stats.body.sw)) + ' px (distance proxy)');
+    var verdicts = [];
+    ['full', 'crop'].forEach(function (mode) {
+      var s = stats[mode]; if (!s) { L.push(''); L.push(mode + ': no data'); return; }
+      L.push(''); L.push(mode === 'full' ? 'Mode A: hand tracking on the full picture' : 'Mode B: zoomed crop around each wrist (body tracking finds the wrist)');
+      var det = [], acc = [];
+      ['open1', 'fist1', 'open2', 'fist2', 'move'].forEach(function (id) {
+        var f = sum(s[id + ':frames']), handsArr = s[id + ':hands'] || [], any = handsArr.filter(function (n) { return n > 0; }).length, both = handsArr.filter(function (n) { return n > 1; }).length;
+        var c = s[id + ':correct'] || [];
+        if (!f) return;
+        det.push(any / f); if (c.length) acc.push(avg(c));
+        L.push('  ' + id + ': ' + f + ' frames, a hand seen ' + Math.round(100 * any / f) + '%, both hands ' + Math.round(100 * both / f) + '%' + (c.length ? ', open/fist right ' + Math.round(100 * avg(c)) + '%' : '') + ', ratio median ' + med(s[id + ':ratio']).toFixed(2));
+      });
+      var D = det.length ? avg(det) : 0, A = acc.length ? avg(acc) : 0;
+      L.push('  overall: seen ' + Math.round(100 * D) + '%, right ' + Math.round(100 * A) + '%, hand size median ' + Math.round(med(s.size)) + ' px (wrist to middle knuckle), tracking ' + Math.round(med(s.ms)) + ' ms/frame');
+      verdicts.push({ mode: mode, ok: D >= .8 && A >= .9, D: D, A: A });
+    });
+    var best = verdicts.filter(function (v) { return v.ok; });
+    L.push('');
+    L.push(best.length ? 'VERDICT: PASS. Grab-and-drop from this distance works in ' + best.map(function (v) { return v.mode === 'full' ? 'mode A' : 'mode B'; }).join(' and ') + '.' : 'VERDICT: NOT RELIABLE at this distance (needs hands seen 80%+ and open/fist right 90%+). Try closer, brighter light, or the sharper camera.');
+    return L.join('\n');
+  }
+
+  function loop() {
+    if (!running) return;
+    requestAnimationFrame(loop);
+    if (!video || video.readyState < 2 || video.currentTime === lastVT) return;
+    lastVT = video.currentTime; frameN++;
+    var w = video.videoWidth, h = video.videoHeight, now = performance.now();
+    if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
+    vctx.save(); vctx.translate(w, 0); vctx.scale(-1, 1); vctx.drawImage(video, 0, 0, w, h); vctx.restore();
+    drawHands = [];
+    try {
+      if (frameN % 2 === 0) { // Mode A: full picture
+        var t0 = performance.now(), r = handV.detectForVideo(video, now), ms = performance.now() - t0, hands = [];
+        (r.landmarks || []).forEach(function (lm) { var q = handRatio(lm, w, h); hands.push(q); drawHands.push({ pts: lm.map(function (p) { return [p.x * w, p.y * h]; }), c: classify(q), mode: 'A' }); });
+        noteFrame('full', hands, ms, w, h);
+      } else { // Mode B: body tracking finds each wrist, then hand tracking on a zoomed crop
+        var t1 = performance.now(), pr = pose.detectForVideo(video, now), lm = pr.landmarks && pr.landmarks[0], hands2 = [];
+        rec('body', 'seen', lm ? 1 : 0);
+        if (lm) {
+          rec('body', 'sw', Math.hypot((lm[11].x - lm[12].x) * w, (lm[11].y - lm[12].y) * h));
+          [[15, 13], [16, 14]].forEach(function (pair) {
+            var wr = lm[pair[0]], el = lm[pair[1]]; if ((wr.visibility || 0) < .5) return;
+            var wx = wr.x * w, wy = wr.y * h, ex = el.x * w, ey = el.y * h, fl = Math.hypot(wx - ex, wy - ey);
+            var size = Math.min(Math.max(64, fl * 1.5), w, h), cx = wx + (wx - ex) * .45, cy = wy + (wy - ey) * .45;
+            cx = Math.min(Math.max(cx, size / 2), w - size / 2); cy = Math.min(Math.max(cy, size / 2), h - size / 2); // keep the crop inside the picture (Safari)
+            cctx.drawImage(video, cx - size / 2, cy - size / 2, size, size, 0, 0, 256, 256);
+            var hr = handI.detect(crop), hl = hr.landmarks && hr.landmarks[0];
+            if (hl) { var q = handRatio(hl, 256, 256); q.sizePx = q.sizePx * size / 256; hands2.push(q);
+              drawHands.push({ pts: hl.map(function (p) { return [cx - size / 2 + p.x * size, cy - size / 2 + p.y * size]; }), c: classify(q), mode: 'B' }); }
+          });
+        }
+        noteFrame('crop', hands2, performance.now() - t1, w, h);
+      }
+    } catch (e) { st('Tracking error: ' + e.message); }
+    drawHands.forEach(function (hd) {
+      vctx.strokeStyle = hd.c === 'open' ? '#8ff0b9' : '#ffb35c'; vctx.lineWidth = Math.max(2, w / 300); vctx.beginPath();
+      [[0, 4], [0, 8], [0, 12], [0, 16], [0, 20]].forEach(function (s) { var a = hd.pts[s[0]], b = hd.pts[s[1]]; vctx.moveTo(w - a[0], a[1]); vctx.lineTo(w - b[0], b[1]); });
+      vctx.stroke(); var p = hd.pts[0]; vctx.fillStyle = vctx.strokeStyle; vctx.font = Math.round(w / 22) + 'px system-ui'; vctx.fillText(hd.c.toUpperCase() + ' ' + hd.mode, w - p[0] - 30, p[1] + w / 18);
+    });
+  }
+
+  async function start() {
+    $('go').disabled = true; say('Starting.');
+    try {
+      st('Starting camera…');
+      var hd = $('hd').checked;
+      var stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: hd ? 1920 : 1280 }, height: { ideal: hd ? 1080 : 720 } }, audio: false });
+      video = document.createElement('video'); video.playsInline = true; video.muted = true; video.setAttribute('playsinline', ''); video.srcObject = stream; await video.play();
+      st('Loading hand and body tracking (about 20 MB the first time)…');
+      var m = await import(V + '/vision_bundle.mjs'), fs = await m.FilesetResolver.forVisionTasks(V + '/wasm');
+      var mk = function (T, path, mode, n) { var o = { baseOptions: { modelAssetPath: path, delegate: 'GPU' }, runningMode: mode }; if (n) o.numHands = n; else o.numPoses = 1; return T.createFromOptions(fs, o).catch(function () { o.baseOptions.delegate = 'CPU'; return T.createFromOptions(fs, o); }); };
+      handV = await mk(m.HandLandmarker, HAND, 'VIDEO', 2);
+      handI = await mk(m.HandLandmarker, HAND, 'IMAGE', 1);
+      pose = await mk(m.PoseLandmarker, POSE, 'VIDEO', 0);
+    } catch (e) { st('Could not start: ' + (e.message || e.name) + '. Close other tabs using the camera and try again.'); $('go').disabled = false; return; }
+    running = true; stats = {}; loop();
+    var i = 0;
+    (function next() {
+      if (i >= STAGES.length) { stage = null; running = false; video.srcObject.getTracks().forEach(function (t) { t.stop(); }); $('big').innerHTML = 'Done'; say('Done. Pick up the phone to see the results.');
+        var s = summary(); $('out').textContent = s; st('Finished. Copy the results and paste them into the chat.'); $('copy').disabled = false; $('go').disabled = false; return; }
+      stage = STAGES[i++]; stage.t0 = performance.now(); $('big').innerHTML = stage.big + '<small>' + (i) + ' of ' + STAGES.length + '</small>'; say(stage.say); st(stage.say);
+      setTimeout(next, stage.ms);
+    })();
+  }
+  $('go').onclick = start;
+  $('copy').onclick = function () { var t = $('out').textContent; if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { st('Copied. Paste into the chat.'); }, function () { st('Copy failed: select the text and copy it.'); }); };
+})();
+</script>
+</body>
+</html>
