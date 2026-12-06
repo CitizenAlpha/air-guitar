@@ -53,9 +53,17 @@ Opens the TV check page and the phone page in headless Chromium, pairs them thro
 node tests/drums/tvmode.mjs      # TV page at 1280x720 @1.5 (the Hisense's browser size) + phone page, paired locally
 ```
 
-Checks: `/tv` opens the receiver; code and QR shown; OK turns sound on; QR pre-fills the code on the phone; linking hides the pairing screen; phone messages show on the TV; one simulated stroke per drum on the phone sounds once on the TV in the same order (each hit is sent three times, repeats dropped); stick positions arrive and are drawn; link round trip measured; the TV returns to pairing within about 4 s when the phone disappears. `?nocam` on the phone links without starting the camera (tests only).
+Checks: `/tv` opens the receiver; 8-character code and QR shown; an unused code is replaced after 5 minutes (simulated by back-dating it); OK turns sound on; QR pre-fills the code on the phone; a second phone is turned away while the first is playing; messages of the wrong kind or with bad values are ignored; OK turns sound on; QR pre-fills the code on the phone; linking hides the pairing screen; phone messages show on the TV; one simulated stroke per drum on the phone sounds once on the TV in the same order (each hit is sent three times, repeats dropped); stick positions arrive and are drawn; link round trip measured; the TV returns to pairing within about 4 s when the phone disappears, and another phone can then link with the code on screen. `?nocam` on the phone links without starting the camera (tests only).
 
 ## Hand check (`/drums/handcheck/`) and the TV 3D check
 
 - `run.mjs` checks the hand page's open/fist classifier on synthetic hands, and that a blocked tracking download ends in a clear message. Real accuracy at sofa distance can only be measured on a phone.
 - `tvcheck.mjs` reports the TV page's new 3D (WebGL) row. Headless numbers are software rendering, not a real TV.
+
+## Pairing security
+
+- Codes are 8 characters from a 32-letter alphabet (about 1.1 trillion combinations), made with `crypto.getRandomValues`.
+- The TV replaces a code that no phone has used within 5 minutes.
+- One phone at a time: a second phone gets "already playing" while the first is linked. It can take over only after the first has gone quiet for 4 s (screen locked, tab closed), so a dropped phone can always be replaced.
+- The TV only acts on the message types it expects, with values in range, and only from the linked phone. Video never leaves the phone.
+- Not covered: anyone who can see the TV screen can read the code. Pairing goes through the free PeerJS cloud server, which sees peer IDs but not the drum messages (those go direct over WebRTC).

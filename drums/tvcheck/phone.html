@@ -8,7 +8,7 @@
 html,body{margin:0;background:#140d0b;color:#fbf3e6;font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 16px) 16px 32px}
 h1{font-size:26px;margin:0 0 8px}
-#code{font:700 30px ui-monospace,Menlo,monospace;letter-spacing:.15em;width:6.5em;text-transform:uppercase;padding:8px 12px;border-radius:10px;border:1px solid #6b5a4c;background:#241814;color:#fbf3e6}
+#code{font:700 26px ui-monospace,Menlo,monospace;letter-spacing:.12em;width:9.5em;max-width:100%;box-sizing:border-box;text-transform:uppercase;padding:8px 12px;border-radius:10px;border:1px solid #6b5a4c;background:#241814;color:#fbf3e6}
 button{font:600 18px system-ui,sans-serif;min-height:52px;padding:0 18px;border-radius:12px;border:0;background:#9d1f33;color:#fff;margin:6px 6px 6px 0}
 button.alt{background:#3a2a24}
 button:disabled{opacity:.45}
@@ -23,7 +23,7 @@ label input{width:22px;height:22px;vertical-align:middle;margin-right:8px}
 <main>
   <h1>Ba-Dum TV check</h1>
   <p class="dim">Open the TV check page on the TV first. Then type the code shown on the TV.</p>
-  <div><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" aria-label="TV code"> <button id="go">Link to TV</button></div>
+  <div><input id="code" maxlength="9" autocomplete="off" autocapitalize="characters" aria-label="TV code"> <button id="go">Link to TV</button></div>
   <p id="st" class="dim">Not linked.</p>
   <button id="beep" disabled>Beep on TV</button>
   <label><input type="checkbox" id="local"> Also click on the phone, to hear the gap</label>
@@ -36,11 +36,11 @@ label input{width:22px;height:22px;vertical-align:middle;margin-right:8px}
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var peer = null, conn = null, fast = null, pend = {}, rtts = { fast: [], reliable: [] }, sent = { fast: 0, reliable: 0 }, beeps = {}, beepRtts = [], tvinfo = null, linkPath = null, running = false;
-  $('code').value = (BD.q.get('c') || '').toUpperCase();
+  $('code').value = BD.normCode(BD.q.get('c'));
   function st(t) { $('st').textContent = t; }
   function send(o, ch) { if (ch === 'fast' && fast && fast.readyState === 'open') fast.send(JSON.stringify(o)); else conn.send(o); }
   function onMsg(m) {
-    if (!m || !m.k) return;
+    if (!BD.okMsg(m)) return;
     var now = performance.now();
     if (m.k === 'q') { var key = m.ch + m.i; if (pend[key]) { rtts[m.ch].push(now - m.t); delete pend[key]; } }
     else if (m.k === 'beeped' && beeps[m.i]) { beepRtts.push(now - beeps[m.i]); delete beeps[m.i]; render(); }
@@ -79,7 +79,7 @@ label input{width:22px;height:22px;vertical-align:middle;margin-right:8px}
     $('out').textContent = L.join('\n');
   }
   $('go').onclick = function () {
-    var code = $('code').value.trim().toUpperCase(); if (code.length !== 4) { st('Type the 4-character code from the TV.'); return; }
+    var code = BD.normCode($('code').value); if (!BD.validCode(code)) { st('Type the 8-character code from the TV.'); return; }
     BD.audio(); $('go').disabled = true; st('Connecting to the pairing server…');
     if (peer) peer.destroy();
     peer = new Peer(BD.peerOpts());
@@ -94,7 +94,7 @@ label input{width:22px;height:22px;vertical-align:middle;margin-right:8px}
         $('beep').disabled = false; $('copy').disabled = false;
         setTimeout(measure, 600);
       });
-      conn.on('data', onMsg);
+      conn.on('data', function (m) { if (m && m.k === 'busy') { st('This TV check is already linked to another phone.'); return; } onMsg(m); });
       conn.on('close', function () { st('Disconnected from the TV.'); $('beep').disabled = true; $('go').disabled = false; });
       conn.on('error', function (e) { st('Link problem: ' + e); });
     });
@@ -103,7 +103,7 @@ label input{width:22px;height:22px;vertical-align:middle;margin-right:8px}
   $('beep').onclick = function () { bi++; beeps[bi] = performance.now(); send({ k: 'beep', i: bi }, 'fast'); if ($('local').checked) BD.click(false); };
   $('again').onclick = measure;
   $('copy').onclick = function () { var t = $('out').textContent; if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { st('Results copied. Paste them into the chat.'); }, function () { st('Copy failed: select the text and copy it.'); }); };
-  if ($('code').value.length === 4) $('go').focus();
+  if (BD.validCode($('code').value)) $('go').focus();
   window.__phone = { rtts: rtts, get state() { return { linked: !!(conn && conn.open), fast: fast && fast.readyState, out: $('out').textContent, st: $('st').textContent }; } };
 })();
 </script>

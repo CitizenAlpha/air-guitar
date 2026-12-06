@@ -9,7 +9,7 @@ html,body{margin:0;height:100%;background:#140d0b;color:#fbf3e6;font:20px/1.4 sy
 main{display:grid;grid-template-columns:minmax(260px,32%) 1fr;gap:3vw;padding:3vh 4vw;height:100%;box-sizing:border-box}
 h1{font-size:34px;margin:0 0 6px}
 .dim{color:#d1c2ad}
-#code{font:700 72px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;margin:10px 0}
+#code{font:700 min(64px,4.2vw)/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;margin:10px 0;white-space:nowrap}
 #qr{background:#fff;padding:12px;border-radius:12px;display:inline-block;line-height:0}
 #qr svg,#qr img{width:min(26vw,40vh);height:auto}
 table{border-collapse:collapse;width:100%;font-size:19px}
@@ -29,7 +29,7 @@ canvas#load{position:fixed;inset:0;width:100%;height:100%;z-index:-1;opacity:.25
   <section>
     <h1>Ba-Dum TV check</h1>
     <div class="dim">On your phone, scan the code or open this page's address with <b>/phone.html</b> on the end and type:</div>
-    <div id="code">----</div>
+    <div id="code">---- ----</div>
     <div id="qr"></div>
     <div><button id="snd" autofocus>Press OK to turn on sound</button></div>
     <div id="sndState" class="dim">Sound is off until you press OK.</div>
@@ -147,7 +147,7 @@ canvas#load{position:fixed;inset:0;width:100%;height:100%;z-index:-1;opacity:.25
   }
 
   // Pairing and link
-  var code = BD.newCode(); $('code').textContent = code;
+  var code = BD.newCode(); $('code').textContent = BD.showCode(code);
   var phoneUrl = location.href.split('?')[0].replace(/index\.html$/, '').replace(/\/?$/, '/') + 'phone.html?c=' + code + (BD.q.get('signal') ? '&signal=' + encodeURIComponent(BD.q.get('signal')) : '');
   try { var qr = qrcode(0, 'M'); qr.addData(phoneUrl); qr.make(); $('qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2 }); } catch (e) { $('qr').textContent = phoneUrl; }
   window.__tvcheck = { code: code, phoneUrl: phoneUrl, results: results };
@@ -157,11 +157,16 @@ canvas#load{position:fixed;inset:0;width:100%;height:100%;z-index:-1;opacity:.25
   try { peer = new Peer(BD.tvId(code), BD.peerOpts()); } catch (e) { set('signal', false, 'error: ' + e.message); return; }
   peer.on('open', function () { set('signal', true, 'connected in ' + Math.round(performance.now() - t0) + ' ms (this also proves WebSocket works)'); });
   peer.on('error', function (e) { set('signal', false, (e.type || '') + ' ' + (e.message || e)); });
+  // Unused codes expire: after 5 minutes with no phone, start again with a new code
+  var linked = null, expiry = setTimeout(function () { if (!linked) location.reload(); }, 5 * 60 * 1000);
   peer.on('connection', function (conn) {
     var fast = null, lastPath = null;
+    // One phone at a time: a second phone is turned away while the first is linked
+    if (linked && linked !== conn && linked.open) { conn.on('open', function () { try { conn.send({ k: 'busy' }); } catch (_) {} setTimeout(function () { try { conn.close(); } catch (_) {} }, 500); }); return; }
+    linked = conn; clearTimeout(expiry);
     function sendInfo() { try { conn.send({ k: 'tvinfo', results: results, path: lastPath }); } catch (_) {} }
     function handle(m) {
-      if (!m || !m.k) return;
+      if (!BD.okMsg(m)) return;
       if (m.k === 'p') send({ k: 'q', i: m.i, t: m.t, ch: m.ch });
       else if (m.k === 'beep') { BD.click(true); var f = $('flash'); f.style.transition = 'none'; f.style.opacity = '1'; requestAnimationFrame(function () { f.style.transition = 'opacity .25s'; f.style.opacity = '0'; }); set('beep', true, 'beep ' + m.i + ' played' + (BD.audio() && BD.audio().state !== 'running' ? ' (sound is off: press OK)' : '')); send({ k: 'beeped', i: m.i }); sendInfo(); }
       else if (m.k === 'sum') { set('rtt', m.ok, m.text); sendInfo(); }
@@ -174,7 +179,7 @@ canvas#load{position:fixed;inset:0;width:100%;height:100%;z-index:-1;opacity:.25
       setTimeout(function () { BD.pathInfo(conn.peerConnection).then(function (p) { set('path', p.path.indexOf('relay') < 0 && p.path !== 'unknown', p.path + (p.protocol ? ' ' + p.protocol : '') + (p.rttMs != null ? ', ' + p.rttMs + ' ms' : '') + (p.path.indexOf('relay') >= 0 ? ' (going through a relay server: slower)' : '')); lastPath = p; sendInfo(); }); }, 1500);
     });
     conn.on('data', handle);
-    conn.on('close', function () { set('phone', false, 'phone disconnected'); });
+    conn.on('close', function () { if (linked === conn) linked = null; set('phone', false, 'phone disconnected'); });
   });
 })();
 </script>

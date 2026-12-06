@@ -56,6 +56,13 @@ check('round trip measured and shown on TV', /median/.test(tvAfter.rtt || ''), t
 check('beep reaches TV', /^PASS/.test(tvAfter.beep || ''), tvAfter.beep);
 check('link path reported', !!tvAfter.path && tvAfter.path !== '-', tvAfter.path);
 check('beep round trips reported on phone', /Beep round trips \(3\)/.test(phState.out));
+const ph2Ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+const ph2 = await ph2Ctx.newPage(); ph2.on('pageerror', e => errs.push('phone2: ' + e));
+await ph2.goto(tvState.url + '&n=60'); await ph2.tap('#go');
+await ph2.waitForFunction(() => /already linked/.test(window.__phone.state.st), null, { timeout: 15000 }).catch(() => {});
+check('a second phone is turned away while one is linked', /already linked/.test((await ph2.evaluate(() => window.__phone.state)).st) && /^PASS/.test((await tv.evaluate(() => window.__tvcheck.results.phone)) || ''));
+await ph2Ctx.close();
+check('TV page shows an 8-character code', /^[A-HJ-NP-Z2-9]{8}$/.test(tvState.code), tvState.code);
 check('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await tv.screenshot({ path: join(OUT, 'tvcheck-tv-1080p-linked.png') });
 await ph.screenshot({ path: join(OUT, 'tvcheck-phone.png'), fullPage: true });
