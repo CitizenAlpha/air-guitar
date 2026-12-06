@@ -1,2 +1,27 @@
+# test output and local tools
 tests/drums/out/
 node_modules/
+
+# secrets and signing keys: never commit these (use GitHub secrets or a local file kept out of git)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+google-services.json
+GoogleService-Info.plist
+secrets.*
+credentials*.json
+service-account*.json
+
+# operating system and editor clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+*.tmp

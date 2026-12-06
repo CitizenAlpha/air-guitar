@@ -40,3 +40,9 @@ A 3D truck game (three.js). Home menu, Settings, Customise (colours and company 
 - The previous version is kept playable at `/trucks-classic/`.
 
 Hosted with GitHub Pages from `main`, root folder.
+
+## Privacy, security and credits
+- [Privacy](https://citizenalpha.github.io/air-guitar/privacy.html): camera and microphone stay on the device; no accounts, analytics or cookies.
+- [SECURITY.md](SECURITY.md): how to report a problem and what protections are in place.
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): libraries, models, textures and fonts, with licences.
+- Tests: `tests/drums/` (game and TV mode) and `tests/csp.mjs` (every page runs the same with its security policy as without, with no policy violations).

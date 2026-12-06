@@ -8,8 +8,19 @@ var BD = (function () {
     var p = s.split(':');
     return { host: p[0], port: +(p[1] || 9000), path: '/', secure: location.protocol === 'https:', debug: 1, config: { iceServers: [] } };
   }
-  var ALPH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  function newCode() { var c = ''; for (var i = 0; i < 4; i++) c += ALPH[Math.floor(Math.random() * ALPH.length)]; return c; }
+  // Pairing code: 8 characters from a 32-letter alphabet, from the browser's secure random source (256 is a multiple of 32, so no bias)
+  var ALPH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', LEN = 8, CODE_RE = new RegExp('^[' + ALPH + ']{' + LEN + '}$');
+  function newCode() {
+    var b = new Uint8Array(LEN), cr = window.crypto || window.msCrypto, c = '';
+    if (cr && cr.getRandomValues) cr.getRandomValues(b); else for (var i = 0; i < LEN; i++) b[i] = Math.floor(Math.random() * 256);
+    for (var j = 0; j < LEN; j++) c += ALPH[b[j] & 31];
+    return c;
+  }
+  function normCode(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, LEN); }
+  function validCode(c) { return CODE_RE.test(c); }
+  function showCode(c) { return c.slice(0, 4) + ' ' + c.slice(4); }
+  // Only act on messages of the expected shape
+  function okMsg(m) { return !!m && typeof m === 'object' && typeof m.k === 'string' && m.k.length < 12; }
   function tvId(code) { return 'badum-tv-' + String(code).trim().toLowerCase(); }
   // Second data channel on the same connection: unordered, no resends (PeerJS's own channel still resends lost messages).
   function fastChannel(conn) {
@@ -45,5 +56,5 @@ var BD = (function () {
     g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(loud ? .8 : .4, t + .002); g.gain.exponentialRampToValueAtTime(.0001, t + .09);
     o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + .1);
   }
-  return { q: q, peerOpts: peerOpts, newCode: newCode, tvId: tvId, fastChannel: fastChannel, pathInfo: pathInfo, stats: stats, audio: audio, click: click };
+  return { q: q, peerOpts: peerOpts, newCode: newCode, normCode: normCode, validCode: validCode, showCode: showCode, okMsg: okMsg, tvId: tvId, fastChannel: fastChannel, pathInfo: pathInfo, stats: stats, audio: audio, click: click };
 })();

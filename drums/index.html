@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob:; media-src 'self' blob: mediastream:; connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com https://0.peerjs.com wss://0.peerjs.com ws://127.0.0.1:* http://127.0.0.1:* ws://localhost:* http://localhost:*">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#140d0b">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -46,7 +47,7 @@ body.remote #click,body.remote #loop,body.remote #bpm{display:none}
 body.tv #bar>button,body.tv #bar>select{display:none}
 #pair{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;gap:4vw;padding:4vh 5vw;background:rgba(14,9,8,.82)}
 #pair[hidden]{display:none}
-#pair .code{font:400 min(13vw,120px)/1 "Bowlby One",system-ui,sans-serif;letter-spacing:.06em;margin:6px 0 10px}
+#pair .code{font:400 min(8vw,88px)/1 "Bowlby One",system-ui,sans-serif;letter-spacing:.04em;margin:6px 0 10px;white-space:nowrap}
 #pair .qr{background:#fff;border-radius:14px;padding:12px;line-height:0}
 #pair .qr svg{width:min(30vw,48vh);height:auto}
 #pair p{max-width:34em;color:var(--dim);font-size:clamp(15px,2.1vw,22px);margin:6px 0}
@@ -87,11 +88,11 @@ body.tv #bar>button,body.tv #bar>select{display:none}
     <button class="big" id="goTv">Play on a TV</button>
     <div id="tvBox" hidden>
       <p class="small">On the TV's web browser, open <b>citizenalpha.github.io/air-guitar/tv</b> and type the code it shows here. Phone and TV need the same Wi-Fi.</p>
-      <input id="tvCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code shown on the TV" placeholder="CODE">
+      <input id="tvCode" maxlength="9"autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code shown on the TV" placeholder="CODE">
       <button class="big primary" id="goLink">Link and start camera</button>
     </div>
     <p id="err" role="alert"></p>
-    <p class="small">Tracking runs on your device and video is not uploaded. No sound? Check the silent switch. On a laptop, keys work too: Space, F, H, J, K, L, G and ;</p>
+    <p class="small">Tracking runs on your device and video is not uploaded (<a href="../privacy.html" style="color:inherit">privacy</a>). No sound? Check the silent switch. On a laptop, keys work too: Space, F, H, J, K, L, G and ;</p>
   </div>
 </section>
 <section id="pair" hidden>
@@ -481,7 +482,34 @@ const VEND='tvcheck/vendor/';
 function loadScript(src){return new Promise((res,rej)=>{if(document.querySelector('script[data-src="'+src+'"]'))return res();const s=document.createElement('script');s.src=src;s.dataset.src=src;s.onload=res;s.onerror=()=>rej(new Error('could not load '+src));document.head.appendChild(s)})}
 function peerOpts(){const s=QS.get('signal');if(!s)return{};const p=s.split(':');return{host:p[0],port:+(p[1]||9000),path:'/',secure:location.protocol==='https:',config:{iceServers:[]}}}
 const tvId=c=>'badum-tv-'+String(c).trim().toLowerCase();
-function openFast(conn){try{const f=conn.peerConnection.createDataChannel('fast',{negotiated:true,id:7,ordered:false,maxRetransmits:0});f.onmessage=e=>{try{onMsg(JSON.parse(e.data))}catch(_){}};return f}catch(e){return null}}
+/* Pairing code: 8 characters from a 32-letter alphabet (no 0/O, 1/I), picked with the browser's secure random source.
+   The TV gives out a fresh code every 5 minutes until a phone links. */
+const ALPH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',CODE_LEN=8,CODE_TTL=5*60*1000,CODE_RE=new RegExp('^['+ALPH+']{'+CODE_LEN+'}$');
+function mkCode(){const b=new Uint8Array(CODE_LEN),c=window.crypto||window.msCrypto;
+  if(c&&c.getRandomValues)c.getRandomValues(b);else for(let i=0;i<CODE_LEN;i++)b[i]=Math.floor(Math.random()*256);
+  let s='';for(let i=0;i<CODE_LEN;i++)s+=ALPH[b[i]&31];return s} /* 256 is a multiple of 32, so no bias */
+const normCode=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,CODE_LEN);
+const showCode=c=>c.slice(0,4)+' '+c.slice(4);
+/* Only messages the other side is expected to send, with sane values, are acted on. Anything else is ignored. */
+const num=(x,lo,hi)=>typeof x==='number'&&isFinite(x)&&x>=lo&&x<=hi,str=(x,n)=>typeof x==='string'&&x.length<=n;
+function okMsg(m){
+  if(!m||typeof m!=='object'||typeof m.k!=='string')return false;
+  if(RX)switch(m.k){
+    case 'h':return Number.isInteger(m.s)&&m.s>0&&Object.prototype.hasOwnProperty.call(PMAP,m.id)&&num(m.v,0,2)&&(m.x==null||num(m.x,-20,20))&&(m.y==null||num(m.y,-20,20));
+    case 'st':return Number.isInteger(m.s)&&Array.isArray(m.a)&&m.a.length===sticks.length&&m.a.every(a=>a===0||(Array.isArray(a)&&a.length===5&&a.every(x=>num(x,-100,100))));
+    case 'hint':return str(m.t,300);
+    case 'cal':return num(m.ms,0,10000);
+    case 'p':return num(m.i,0,1e9)&&num(m.t,0,1e12);
+    case 'beep':return num(m.i,0,1e9);
+    case 'hello':return m.ua==null||str(m.ua,200);
+    case 'res':return str(m.text,300);
+  }else switch(m.k){
+    case 'q':return num(m.i,0,1e9)&&num(m.t,0,1e12);
+    case 'bq':return num(m.i,0,1e9);
+  }
+  return false;
+}
+function openFast(conn){try{const f=conn.peerConnection.createDataChannel('fast',{negotiated:true,id:7,ordered:false,maxRetransmits:0});f.onmessage=e=>{if(conn!==net.conn||typeof e.data!=='string'||e.data.length>4096)return;try{onMsg(JSON.parse(e.data))}catch(_){}};return f}catch(e){return null}}
 function send(o,fast){
   const c=net.conn;if(!c||!c.open)return false;
   if(fast&&net.fast&&net.fast.readyState==='open'){try{net.fast.send(JSON.stringify(o));return true}catch(e){}}
@@ -491,7 +519,7 @@ function send(o,fast){
 function sendHit(id,v,x,y){const m={k:'h',s:++net.seq,id,v:+v.toFixed(2)};if(x!=null){m.x=+((x-CX)/S).toFixed(2);m.y=+((y-CY)/S).toFixed(2)}send(m,true);send(m,true);setTimeout(()=>send(m,true),6)}
 function sendSticks(){send({k:'st',s:++net.sseq,a:sticks.map(st=>st.vis?[+st.gx.toFixed(3),+st.gy.toFixed(3),+st.tx.toFixed(3),+st.ty.toFixed(3),st.armed?1:0]:0)},true)}
 function onMsg(m){
-  if(!m||!m.k)return;
+  if(!okMsg(m))return;
   net.lastMsg=performance.now();
   if(net.quiet){net.quiet=false;if(RX){$('pair').hidden=true;setHint('Phone is back.')}else setHint('The TV is back.')}
   if(RX){
@@ -520,10 +548,15 @@ async function linkTV(code){
     peer.on('error',e=>fail(new Error(e.type==='peer-unavailable'?'no TV is showing code '+code+'. Check the code on the TV':e.type==='network'||e.type==='server-error'?'could not reach the pairing server. Check the internet connection':(e.message||e.type))));
     peer.on('open',()=>{
       const conn=peer.connect(tvId(code),{reliable:true,serialization:'json'});
-      conn.on('open',()=>{net.conn=conn;net.fast=openFast(conn);net.linked=true;net.seq=0;net.sseq=0;done=true;clearTimeout(to);
-        send({k:'hello',ua:navigator.userAgent.slice(0,120)});res()});
-      conn.on('data',onMsg);
-      conn.on('close',()=>{net.linked=false;if(remote){phoneSound=true;$('sroute').setAttribute('aria-pressed','true');setHint('Lost the TV, so sound is on this phone now. Reload the TV page and link again to go back.',true)}});
+      /* the TV answers hello with ok, or busy if another phone is already playing on it */
+      conn.on('open',()=>{try{conn.send({k:'hello',ua:navigator.userAgent.slice(0,120)})}catch(e){fail(e)}});
+      conn.on('data',m=>{
+        if(!done){
+          if(m&&m.k==='ok'){net.conn=conn;net.fast=openFast(conn);net.linked=true;net.seq=0;net.sseq=0;done=true;clearTimeout(to);res()}
+          else if(m&&m.k==='busy'){fail(new Error('this TV is already playing with another phone. Unlink that phone first'));try{conn.close()}catch(_){}}
+          return}
+        if(conn===net.conn)onMsg(m)});
+      conn.on('close',()=>{if(conn!==net.conn)return;net.linked=false;if(remote){phoneSound=true;$('sroute').setAttribute('aria-pressed','true');setHint('Lost the TV, so sound is on this phone now. Reload the TV page and link again to go back.',true)}});
     });
   });
 }
@@ -582,7 +615,6 @@ async function soundTest(){
 async function startReceiver(){
   document.body.classList.add('tv');$('intro').hidden=true;$('pair').hidden=false;
   setHint('Waiting for a phone.');
-  const ALPH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',mkCode=()=>{let c='';for(let i=0;i<4;i++)c+=ALPH[Math.floor(Math.random()*ALPH.length)];return c};
   try{await Promise.all([loadScript(VEND+'peerjs-1.5.5.min.js'),loadScript(VEND+'qrcode-2.0.4.js')])}
   catch(e){$('pairState').textContent='Could not load the pairing code ('+e.message+'). Check the internet connection and reload.';return}
   const soundBtn=$('tvSound');
@@ -592,22 +624,29 @@ async function startReceiver(){
   soundBtn.hidden=false;soundBtn.focus();setInterval(checkSound,2000);
   if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{});
   const listen=()=>{
-    const code=mkCode();net.code=code;
-    $('pairCode').textContent=code;
+    const code=mkCode();net.code=code;net.codeAt=performance.now();
+    $('pairCode').textContent=showCode(code);
     const url=location.href.split(/[?#]/)[0]+'?link='+code+(QS.get('signal')?'&signal='+encodeURIComponent(QS.get('signal')):'');net.phoneUrl=url;
     try{const q=qrcode(0,'M');q.addData(url);q.make();$('pairQr').innerHTML=q.createSvgTag({cellSize:6,margin:2})}catch(e){$('pairQr').textContent=url}
     $('pairState').textContent='Connecting…';
     const peer=net.peer=new Peer(tvId(code),peerOpts());
-    peer.on('open',()=>{$('pairState').textContent='Or scan the code with the phone camera.'});
+    peer.on('open',()=>{$('pairState').textContent='Or scan the code with the phone camera. The code changes every 5 minutes until a phone links.'});
     peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();listen()}else $('pairState').textContent='Pairing problem: '+(e.type||'')+' '+(e.message||'')+'. Reload to try again.'});
     peer.on('disconnected',()=>{try{peer.reconnect()}catch(_){}});
     peer.on('connection',conn=>{
-      conn.on('open',()=>{if(net.conn&&net.conn!==conn){try{net.conn.close()}catch(_){}}net.conn=conn;net.fast=openFast(conn);net.linked=true;net.seen=new Set();net.lastSt=-1});
-      conn.on('data',onMsg);
+      conn.on('open',()=>{
+        /* one phone at a time: while a phone is playing, another is turned away. It can take over only once the first has gone quiet (screen locked, tab closed). */
+        if(net.conn&&net.conn!==conn&&net.conn.open&&net.linked&&!net.quiet){try{conn.send({k:'busy'})}catch(_){}setTimeout(()=>{try{conn.close()}catch(_){}},500);return}
+        const old=net.conn;net.conn=conn;net.fast=openFast(conn);net.linked=true;net.quiet=false;net.lastMsg=performance.now();net.seen=new Set();net.lastSt=-1;
+        if(old&&old!==conn){try{old.close()}catch(_){}}
+        try{conn.send({k:'ok'})}catch(_){}});
+      conn.on('data',m=>{if(conn===net.conn)onMsg(m)});
       conn.on('close',()=>{if(net.conn!==conn)return;net.linked=false;sticks.forEach(s=>s.vis=false);$('pair').hidden=false;setHint('Phone disconnected. On the phone tap Play on a TV and type the code.',true)});
     });
   };
   listen();
+  /* expire an unused code: after 5 minutes with no phone linked, drop it from the pairing server and show a new one */
+  setInterval(()=>{if(!net.linked&&net.codeAt&&performance.now()-net.codeAt>CODE_TTL){try{net.peer.destroy()}catch(_){}listen()}},5000);
 }
 
 /* ---------- ?debug speed overlay ---------- */
@@ -652,8 +691,8 @@ $('goTouch').onclick=()=>{initAudio();$('intro').hidden=true;setHint(W<H?'Tap th
 $('goCam').onclick=async()=>{const b=$('goCam');b.disabled=true;b.textContent='Starting…';$('err').textContent='';
   try{await startCamera();$('intro').hidden=true}catch(e){$('err').textContent=camErr(e)}b.disabled=false;b.textContent='Start with camera'};
 $('goTv').onclick=()=>{$('tvBox').hidden=false;$('goTv').hidden=true;$('tvCode').focus()};
-$('goLink').onclick=async()=>{const b=$('goLink'),code=$('tvCode').value.trim().toUpperCase();$('err').textContent='';
-  if(code.length!==4){$('err').textContent='Type the 4-character code shown on the TV.';return}
+$('goLink').onclick=async()=>{const b=$('goLink'),code=normCode($('tvCode').value);$('err').textContent='';
+  if(!CODE_RE.test(code)){$('err').textContent='Type the 8-character code shown on the TV.';return}
   b.disabled=true;
   try{await startRemote(code);$('intro').hidden=true}
   catch(e){$('err').textContent=e&&e.name&&e.name!=='Error'?camErr(e):'Could not link: '+((e&&e.message)||e)+'.'}
@@ -663,8 +702,8 @@ $('stest').onclick=async()=>{const b=$('stest');b.disabled=true;try{await soundT
 const DEMO=['kick','hat','snare','hat','kick','kick','snare','hat'];let demoI=0;
 setInterval(()=>{if(!$('intro').hidden){const id=DEMO[demoI++%DEMO.length];animate(id,id==='hat'?.5:.8)}},280);
 if(RX)startReceiver();
-else if(QS.get('link')){$('tvCode').value=QS.get('link').toUpperCase().slice(0,4);$('tvBox').hidden=false;$('goTv').hidden=true}
-window.__bd={processPose,sticks,log,PMAP,dbg,net,startRemote,soundTest,calib:()=>calib,setCalib:c=>calib=c,toKit:(x,y)=>[(x-CX)/S,(y-CY)/S],X,Y};
+else if(QS.get('link')){$('tvCode').value=normCode(QS.get('link'));$('tvBox').hidden=false;$('goTv').hidden=true}
+window.__bd={processPose,sticks,log,PMAP,dbg,net,mkCode,startRemote,soundTest,calib:()=>calib,setCalib:c=>calib=c,toKit:(x,y)=>[(x-CX)/S,(y-CY)/S],X,Y};
 resize();
 if(document.fonts&&document.fonts.load)Promise.all([document.fonts.load('40px Pacifico'),document.fonts.load('40px "Bowlby One"')]).then(build).catch(()=>{});
 requestAnimationFrame(frame);
