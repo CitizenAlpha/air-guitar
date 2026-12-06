@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob:; media-src 'self' blob: mediastream:; connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Hand check: open hand or fist from the sofa</title>
 <style>
@@ -23,7 +24,7 @@ label{font-size:15px;margin-right:12px}
 <body>
 <main>
   <h1>Hand check</h1>
-  <p class="dim">Tests whether the phone can tell an <b>open hand</b> from a <b>fist</b> at sofa distance. Prop the phone where it would sit by the TV, tap Start, then sit where you would play. A voice tells you what to do. Takes about 40 seconds. Nothing is recorded or uploaded.</p>
+  <p class="dim">Tests whether the phone can tell an <b>open hand</b> from a <b>fist</b> at sofa distance. Prop the phone where it would sit by the TV, tap Start, then sit where you would play. A voice tells you what to do. Takes about 40 seconds. Nothing is recorded or uploaded (<a href="../../privacy.html" style="color:inherit">privacy</a>).</p>
   <div>
     <button id="go">Start</button>
     <button id="copy" class="alt" disabled>Copy results</button>

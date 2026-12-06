@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://*.akamaized.net https://*.bbci.co.uk; media-src 'self' blob: https://*.akamaized.net https://*.bbci.co.uk">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#101a3c">
 <title>H&amp;H Travel Sim</title>
@@ -532,7 +533,7 @@ function netStop(){if(netHls){try{netHls.destroy()}catch(e){}netHls=null}if(netE
 function netPlay(i){netStop();const st=BBC[i];if(!netEl){netEl=new Audio();netEl.preload='none';netEl.onerror=()=>{if(radio.net>=0)toast("Can't reach "+BBC[radio.net].name+' right now',2400)}}
   netEl.volume=Math.min(1,save.set.rvol);
   if(netEl.canPlayType('application/vnd.apple.mpegurl')){netEl.src=st.url;netEl.play().catch(()=>{})}
-  else import('https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.mjs').then(m=>{const H=m.default;if(radio.net!==i)return;if(!H.isSupported())throw new Error('no hls');netHls=new H();netHls.loadSource(st.url);netHls.attachMedia(netEl);netEl.play().catch(()=>{})}).catch(()=>toast("Can't play "+st.name+' in this browser',2400))}
+  else import('https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.mjs').then(m=>{const H=m.default;if(radio.net!==i)return;if(!H.isSupported())throw new Error('no hls');netHls=new H();netHls.loadSource(st.url);netHls.attachMedia(netEl);netEl.play().catch(()=>{})}).catch(()=>toast("Can't play "+st.name+' in this browser',2400))}
 const NF=n=>440*2**((n-69)/12);
 function makeMelody(st,seed){const r=rngFrom(seed),m=[];for(let i=0;i<32;i++){const p=i%4===0?.55:i%2===0?.35:.1;m.push(r()<p?st.scale[Math.floor(r()*st.scale.length)]+12*(r()<.25?1:0):null)}for(let i=16;i<32;i++)if(r()<.6)m[i]=m[i-16];return m}
 function radioSet(on,st){if(on){radio.on=true;radio.st=st;radio.step=0;radio.song=Math.floor(Math.random()*STATIONS[st].songs.length);radio.mel=makeMelody(STATIONS[st],st*100+radio.song);radio.carol=STATIONS[st].carols?parseCarol(STATIONS[st].songs[radio.song]):null;if(ac)radio.next=ac.currentTime+.35;sfx('static')}else radio.on=false;radioLabel()}

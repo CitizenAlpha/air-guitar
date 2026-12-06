@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<title>Privacy: Air Guitar, Ba-Dum and H&amp;H Travel Sim</title>
+<style>
+body{margin:0;background:#140d0b;color:#fbf3e6;font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:32px 20px 60px}
+h1{font-size:30px;line-height:1.2;margin:0 0 6px}h2{font-size:21px;margin:30px 0 6px}
+a{color:#f2b8c0}.dim{color:#d1c2ad}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid rgba(255,236,214,.15)}
+</style>
+</head>
+<body>
+<main>
+<h1>Privacy</h1>
+<p class="dim">Covers Air Guitar, Ba-Dum (including TV mode and the check pages) and H&amp;H Travel Sim at citizenalpha.github.io/air-guitar. Last updated 6 December 2026.</p>
+
+<h2>In short</h2>
+<p>No accounts, no ads, no analytics, no cookies. Camera video and microphone sound are processed on your device and never uploaded, recorded or stored. I do not collect any personal information.</p>
+
+<h2>Camera</h2>
+<p>Air Guitar and Ba-Dum use the front camera to follow your hands and body. The video is read frame by frame in the browser by Google's MediaPipe tracking code running on your device. Frames are not saved and are not sent anywhere. The camera only starts when you tap a button that says so, and stops when you close the page or turn it off.</p>
+
+<h2>Microphone</h2>
+<p>Ba-Dum's optional TV sound test uses the microphone for a few seconds to time two clicks. The sound is analysed on the phone and the microphone is switched off straight after. Nothing is recorded.</p>
+
+<h2>Ba-Dum TV mode</h2>
+<p>The phone and the TV find each other through the free PeerJS pairing server (0.peerjs.com), which sees each device's internet address and a random pairing ID while they link. After that, drum hits and stick positions (a few numbers, never video) go straight from the phone to the TV over an encrypted WebRTC link. The pairing code is random, expires after 5 minutes if unused, and only one phone can play on a TV at a time.</p>
+
+<h2>Saved on your device</h2>
+<p>Air Guitar remembers which mode you last used, and H&amp;H Travel Sim saves your truck, company name, earnings and settings, in your browser's local storage. This stays on your device. Clear it through your browser's site data settings.</p>
+
+<h2>Services the pages load from</h2>
+<p>Like most websites, these pages fetch code, fonts or sound from other services. Those services see your internet address and browser type when they are fetched. None of them receive camera, microphone or game data.</p>
+<table>
+<tr><th>Service</th><th>What for</th></tr>
+<tr><td>GitHub Pages</td><td>Hosts these pages</td></tr>
+<tr><td>jsDelivr (cdn.jsdelivr.net)</td><td>Tracking code (MediaPipe), 3D engine (three.js) and radio player (hls.js)</td></tr>
+<tr><td>Google (storage.googleapis.com)</td><td>Hand and body tracking models</td></tr>
+<tr><td>Google Fonts</td><td>Lettering</td></tr>
+<tr><td>PeerJS (0.peerjs.com)</td><td>Pairing a phone with a TV in Ba-Dum TV mode</td></tr>
+<tr><td>BBC (akamaized.net)</td><td>Live BBC radio, only if you pick a BBC station in H&amp;H Travel Sim</td></tr>
+</table>
+
+<h2>Children</h2>
+<p>These games are made for children to play with a parent nearby. Because nothing personal is collected, there is nothing to delete or request. A parent should start the camera for younger children.</p>
+
+<h2>Questions</h2>
+<p>Open an issue at <a href="https://github.com/CitizenAlpha/air-guitar/issues">github.com/CitizenAlpha/air-guitar/issues</a>. For a security problem, see <a href="https://github.com/CitizenAlpha/air-guitar/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+<p><a href="./">Back to Air Guitar</a></p>
+</main>
+</body>
+</html>

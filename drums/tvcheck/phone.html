@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com ws://127.0.0.1:* http://127.0.0.1:* ws://localhost:* http://localhost:*">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Ba-Dum TV check: phone</title>
 <style>
@@ -22,7 +23,7 @@ label input{width:22px;height:22px;vertical-align:middle;margin-right:8px}
 <body>
 <main>
   <h1>Ba-Dum TV check</h1>
-  <p class="dim">Open the TV check page on the TV first. Then type the code shown on the TV.</p>
+  <p class="dim">Open the TV check page on the TV first. Then type the code shown on the TV. Only timing numbers are sent, no video (<a href="../../privacy.html" style="color:inherit">privacy</a>).</p>
   <div><input id="code" maxlength="9" autocomplete="off" autocapitalize="characters" aria-label="TV code"> <button id="go">Link to TV</button></div>
   <p id="st" class="dim">Not linked.</p>
   <button id="beep" disabled>Beep on TV</button>
